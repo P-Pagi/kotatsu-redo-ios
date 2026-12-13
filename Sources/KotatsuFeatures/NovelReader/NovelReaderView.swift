@@ -27,6 +27,7 @@ public struct NovelReaderView: View {
 			} else if let content = viewModel.currentContent {
 				if content.blocks.isEmpty {
 					EmptyStateView(
+						systemImage: "doc.text",
 						title: "Empty Chapter",
 						message: "This section contains no readable text."
 					)
