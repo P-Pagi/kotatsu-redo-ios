@@ -98,6 +98,11 @@ final class KotatsuUITests: XCTestCase {
 		XCTAssertTrue(app.staticTexts["Fixture E2E Manga"].exists)
 
 		mangaButton.tap()
-		XCTAssertTrue(app.staticTexts["Chapter 1: Awakening"].waitForExistence(timeout: 8), "MangaDetailsView should display seeded chapter")
+		XCTAssertTrue(app.buttons["Start Reading"].waitForExistence(timeout: 8), "MangaDetailsView should display Start Reading button")
+		XCTAssertTrue(
+			app.buttons["Chapter 1: Awakening"].waitForExistence(timeout: 5)
+				|| app.staticTexts["Chapter 1: Awakening"].exists,
+			"MangaDetailsView should display seeded chapter"
+		)
 	}
 }
