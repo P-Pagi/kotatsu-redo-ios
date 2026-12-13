@@ -261,14 +261,114 @@ final class ShinigamiParserTests: XCTestCase {
 		}
 	}
 
+	func testShinigamiRateLimit429AndCancellation() async throws {
+		final class StubURLProtocol: URLProtocol {
+			nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+
+			override class func canInit(with request: URLRequest) -> Bool { true }
+			override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+			override func startLoading() {
+				guard let handler = Self.handler else {
+					client?.urlProtocol(self, didFailWithError: URLError(.unknown))
+					return
+				}
+				do {
+					let (response, data) = try handler(request)
+					client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+					client?.urlProtocol(self, didLoad: data)
+					client?.urlProtocolDidFinishLoading(self)
+				} catch {
+					client?.urlProtocol(self, didFailWithError: error)
+				}
+			}
+
+			override func stopLoading() {}
+		}
+
+		let config = URLSessionConfiguration.ephemeral
+		config.protocolClasses = [StubURLProtocol.self]
+		let client = URLSessionHTTPClient(
+			configuration: config,
+			securityValidator: makeValidator()
+		)
+		let parser = ShinigamiParser(loaderContext: MangaLoaderContextImpl(httpClient: client))
+
+		StubURLProtocol.handler = { request in
+			let resp = HTTPURLResponse(
+				url: request.url!,
+				statusCode: 429,
+				httpVersion: nil,
+				headerFields: ["Retry-After": "30"]
+			)!
+			return (resp, Data())
+		}
+
+		do {
+			_ = try await parser.getList(offset: 0, order: .popularity, filter: nil)
+			XCTFail("Expected HTTP 429 to throw AppError.network")
+		} catch let error as AppError {
+			guard case let .network(underlying, statusCode) = error else {
+				return XCTFail("Expected .network error, got \(error)")
+			}
+			XCTAssertEqual(statusCode, 429)
+			XCTAssertTrue(underlying.contains("30s"))
+		}
+
+		StubURLProtocol.handler = { _ in
+			throw URLError(.cancelled)
+		}
+
+		let task = Task {
+			try await parser.getList(offset: 0, order: .popularity, filter: nil)
+		}
+		task.cancel()
+		do {
+			_ = try await task.value
+			XCTFail("Expected cancelled request to throw")
+		} catch is CancellationError {
+			// Expected
+		} catch let error as AppError {
+			if case .cancelled = error { } else { XCTFail("Expected .cancelled, got \(error)") }
+		}
+	}
+
 	func testOptionalLiveShinigamiSearchAndDetails() async throws {
 		try XCTSkipUnless(
 			ProcessInfo.processInfo.environment["KOTATSU_RUN_LIVE_TESTS"] == "1",
 			"Live network tests disabled by default in CI"
 		)
-		let context = MangaLoaderContextImpl(httpClient: URLSessionHTTPClient())
+		let httpClient = URLSessionHTTPClient()
+		let context = MangaLoaderContextImpl(httpClient: httpClient)
 		let parser = ShinigamiParser(loaderContext: context)
-		let list = try await parser.getList(offset: 0, order: .popularity, filter: nil)
-		XCTAssertFalse(list.isEmpty)
+
+		// 1. Live search (max 1 manga)
+		let filter = MangaListFilter(query: "Demonic Emperor")
+		let list = try await parser.getList(offset: 0, order: .popularity, filter: filter)
+		XCTAssertFalse(list.isEmpty, "Live search should return at least 1 manga")
+		let firstManga = list[0]
+
+		// 2. Live details
+		let details = try await parser.getDetails(manga: firstManga)
+		XCTAssertFalse(details.title.isEmpty)
+
+		// 3. Live chapters
+		let chapters = try await parser.getChapters(manga: details)
+		XCTAssertFalse(chapters.isEmpty, "Live chapters should not be empty")
+		let firstChapter = chapters[0]
+
+		// 4. Live pages (1 chapter only)
+		let pages = try await parser.getPages(chapter: firstChapter)
+		XCTAssertFalse(pages.isEmpty, "Live chapter should have pages")
+		guard let pageURL = URL(string: pages[0].url) else {
+			return XCTFail("Invalid live page URL: \(pages[0].url)")
+		}
+
+		// 5. Security validator & live image load (1 image only)
+		try await ParserURLSecurityValidator().validateURL(pageURL)
+		let loader = ImageLoaderActor(httpClient: httpClient)
+		let image = try await loader.loadImage(from: pageURL, sourceName: parser.source.name)
+		XCTAssertGreaterThan(image.size.width, 0)
+		XCTAssertGreaterThan(image.size.height, 0)
 	}
 }
