@@ -1,0 +1,28 @@
+# macOS / Xcode / SwiftPM
+.DS_Store
+.build/
+.swiftpm/
+build/
+DerivedData/
+Kotatsu.xcodeproj/
+build_logs/
+*.xcuserstate
+xcuserdata/
+*.xcuserdatad/
+
+# Signing & Credentials
+*.p12
+*.mobileprovision
+*.cer
+*.pem
+*.key
+
+# Local Secrets & Environment
+.env
+.env.*
+*.secret*
+
+# Temporary Files
+*.tmp
+*.swp
+*.bak
