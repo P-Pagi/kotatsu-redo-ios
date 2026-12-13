@@ -362,7 +362,7 @@ final class ShinigamiParserTests: XCTestCase {
 		}
 		"""
 
-		let stubHTTP = MockHTTPClient { descriptor in
+		let stubHTTP = StubHTTPClient { descriptor in
 			let urlString = descriptor.url.absoluteString
 			if urlString.contains("/manga/detail/cur-1") {
 				return HTTPResponse(statusCode: 200, finalURL: descriptor.url, headers: [:], data: Data(detailJSON.utf8))
@@ -376,7 +376,7 @@ final class ShinigamiParserTests: XCTestCase {
 			throw AppError.notFound(url: urlString)
 		}
 
-		let parser = ShinigamiParser(loaderContext: MangaLoaderContextImpl(httpClient: stubHTTP))
+		let parser = ShinigamiParser(loaderContext: MangaLoaderContextImpl(httpClient: stubHTTP, securityValidator: makeValidator()))
 		let summary = Manga(
 			id: 99,
 			title: "Cursor Manga",
@@ -474,9 +474,9 @@ final class ShinigamiParserTests: XCTestCase {
 		vm.previousPage()
 		XCTAssertEqual(vm.currentPageIndex, 1)
 		vm.updateMode(.webtoon)
-		XCTAssertEqual(vm.settingsSnapshot.readerMode, .webtoon)
+		XCTAssertEqual(vm.settingsSnapshot.mode, .webtoon)
 		vm.updateMode(.standard)
-		XCTAssertEqual(vm.settingsSnapshot.readerMode, .standard)
+		XCTAssertEqual(vm.settingsSnapshot.mode, .standard)
 
 		// Close & flush reading progress to MangaDatabase history
 		await vm.closeReader()
