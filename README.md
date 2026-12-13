@@ -1,49 +1,229 @@
+<div align="center">
+
 # Kotatsu Redo iOS
 
-A native iOS manga & novel reader inspired by [Kotatsu-Redo](https://github.com/Kotatsu-Redo/Kotatsu-Redo), built with Swift 5.10, SwiftUI, UIKit, GRDB.swift, and Swift Package Manager targeting **iOS 17.0+**.
+**A native iOS manga & novel reader built with Swift 5.10, SwiftUI, UIKit, and GRDB.swift.**
 
-> **Status**: Architecture, core modules, reader engine, EPUB/TTS, security hardening, and privacy manifests are implemented. Compilation, XCTest execution, and runtime verification require macOS + Xcode 16+ (see [scripts/validate_macos.sh](scripts/validate_macos.sh) and [.github/workflows/ios-ci.yml](.github/workflows/ios-ci.yml)).
+[![Platform](https://img.shields.io/badge/Platform-iOS%2017.0%2B-blue.svg?logo=apple)](https://developer.apple.com/ios/)
+[![Swift](https://img.shields.io/badge/Swift-5.10-orange.svg?logo=swift)](https://swift.org)
+[![Xcode](https://img.shields.io/badge/Xcode-16.4%2B-147EFB.svg?logo=xcode)](https://developer.apple.com/xcode/)
+[![CI](https://github.com/P-Pagi/kotatsu-redo-ios/actions/workflows/ios-ci.yml/badge.svg)](https://github.com/P-Pagi/kotatsu-redo-ios/actions/workflows/ios-ci.yml)
+[![Notices](https://img.shields.io/badge/Notices-THIRD__PARTY__NOTICES.md-lightgrey.svg)](THIRD_PARTY_NOTICES.md)
 
----
+Inspired by [Kotatsu-Redo](https://github.com/Kotatsu-Redo/Kotatsu-Redo) — engineered natively for iOS using Swift Concurrency, TextKit 2, Core Image, AVFoundation, and WidgetKit.
 
-## Architecture & Modules
-
-| Module | Responsibility |
-| :--- | :--- |
-| `KotatsuCore` | Domain models, settings, logging, navigation routes, deep-link parser |
-| `KotatsuDatabase` | GRDB.swift SQLite persistence (`MangaDatabase` v1–v8, `CommunityDatabase`), stores, integrity checks |
-| `KotatsuNetwork` | `HTTPClient`, `ImageLoader`, `ImageDownsampler`, SSRF/DNS/redirect validation (`ParserURLSecurityValidator`) |
-| `KotatsuStorage` | `DownloadManagerActor`, `BackgroundDownloadCoordinator`, `OfflineStorageManager`, `LocalStorageManager` |
-| `KotatsuParsers` | `JavaScriptParserEngine`, `SwiftSoup` HTML extraction, source registry, discovery, search, details |
-| `KotatsuReader` | Reading engine (LTR/RTL/Vertical/Webtoon/Double-page), zoom, tap zones, Core Image filters, scribble-to-erase, EPUB (TextKit 2), AVFoundation TTS |
-| `KotatsuIntegrations` | `.bk.zip` v2 backup & atomic restore (`BackupService`) |
-| `KotatsuFeatures` | SwiftUI views, view models, `AppContainer`, `AppRouter`, design system |
-| `KotatsuApp` | iOS application entry point, `AppDelegate` background URLSession bridge, entitlements, `PrivacyInfo.xcprivacy` |
-| `KotatsuWidgets` | WidgetKit extension sharing App Group `group.io.github.kotatsuredo.kotatsu` |
+</div>
 
 ---
 
-## Requirements (macOS Build & CI)
+## Table of Contents
 
-- **macOS**: 14.5+ / 15+
-- **Xcode**: 16.0+ (Swift 5.10, iOS 17.0+ SDK)
-- **XcodeGen**: `brew install xcodegen`
+- [Overview](#overview)
+- [Features](#features)
+- [UI & Screen Tour](#ui--screen-tour)
+- [Architecture & Module Structure](#architecture--module-structure)
+- [Tech Stack & Dependencies](#tech-stack--dependencies)
+- [Getting Started (macOS)](#getting-started-macos)
+- [Testing & Continuous Integration](#testing--continuous-integration)
+- [Roadmap](#roadmap)
+- [Acknowledgements & License](#acknowledgements--license)
 
 ---
 
-## Quick Start on macOS
+## Overview
+
+**Kotatsu Redo iOS** is a native iOS recreation of the core architecture, workflows, and reading capabilities of Kotatsu-Redo. Rather than wrapping web views or porting Android UI code, the project is structured as a modular Swift Package Manager workspace paired with an XcodeGen-generated app and WidgetKit extension.
+
+Key engineering highlights:
+- **Zero business logic in SwiftUI views** — strict separation across 8 SPM library modules (`KotatsuCore` through `KotatsuFeatures`).
+- **Concurrency-safe services** — Swift `actor` isolation for networking, image loading, parser registry, background downloads, and EPUB/TTS playback.
+- **Security-first networking** — centralized SSRF, DNS resolution, and HTTP redirect validation (`ParserURLSecurityValidator`) on parser and image requests.
+- **Apple Privacy Manifests** — `PrivacyInfo.xcprivacy` included for both `KotatsuApp` and `KotatsuWidgets`.
+
+---
+
+## Features
+
+### Discovery, Sources & Search
+- **Multi-Source Architecture**: `MangaParserProtocol`, `ParserRegistryActor`, `JavaScriptParserEngine` (`JavaScriptCore`), `SwiftSoup` HTML parsing, and native Swift source implementations (including `ShinigamiParser`).
+- **Source Management**: Source activation/deactivation, mirror switching, source scoring/probing (`CommunityDatabase`), and per-source preferences.
+- **Discovery & Cross-Source Search**: Sortable/filterable discovery feeds, tag & state filtering, cursor/offset pagination, and multi-source search.
+
+### Reading Engine (Manga)
+- **Reading Modes**: Left-to-Right (LTR), Right-to-Left (RTL), Vertical, Webtoon, and Double-Page modes with auto-detection.
+- **Advanced Zoom & Coordinate System**: `UIScrollView`-backed zoom (`ZoomablePageView`) and normalized `ImageCoordinateSystem` (`0.0...1.0`) shared across zoom, tap zones, and masks.
+- **Tap Zones**: Configurable left/center/right tap navigation respecting LTR/RTL reading direction and zoomed pan state.
+- **Non-Destructive Image Filters**: Core Image pipeline (`CIColorControls`, `CIColorMonochrome`, `CISepiaTone`, `CIColorInvert`) for brightness, contrast, saturation, grayscale, sepia, and color inversion.
+- **Scribble-to-Erase**: Non-destructive stroke masks anchored in normalized image coordinates, with brush sizing, undo/redo, persistence, and `.bk.zip` backup support.
+- **24 Global & Per-Manga Preferences**: `ReaderPreferenceResolver` applies `Per-Manga Override ?? Global Preference` cleanly without leaking state across titles.
+
+### EPUB / Novel TextReader & Native TTS
+- **EPUB 2 & EPUB 3 Engine**: `ZIPFoundation` archive reader supporting `container.xml`, OPF manifest/spine ordering, NCX & EPUB 3 navigation, internal links, and inline images.
+- **Hardened Parsing**: Protects against ZIP Slip, path traversal, ZIP bombs, and strips `<script>`, `<iframe>`, and inline event handlers during HTML sanitization.
+- **TextKit 2 Reader**: Smooth pagination/scrolling, theme presets (Light, Dark, Sepia), typography controls, and text highlights.
+- **Native Text-to-Speech (TTS)**: `AVSpeechSynthesizer`-powered narration (`NovelSpeechEngine`), sentence segmentation (`NovelSpeechSegmenter`), active sentence highlighting, playback rate/voice selection, and background audio playback.
+
+### Library, Offline Downloads & Backups
+- **SQLite Persistence (GRDB.swift)**: `MangaDatabase` (versioned migrations `v1`–`v8`) and `CommunityDatabase` storing manga, chapters, history, bookmarks, categories, scrobblings, and reader preferences.
+- **Background Downloads**: `DownloadManagerActor` + `BackgroundDownloadCoordinator` bridged to `AppDelegate.handleEventsForBackgroundURLSession`, with pause/resume/cancel/retry, duplicate prevention, and startup storage integrity checks.
+- **Backup & Restore**: `.bk.zip` v2 archive export and transactional restore (`BackupService`) covering library, categories, history, bookmarks, preferences, and `HIDDEN_IMAGES`.
+- **WidgetKit Extension**: `KotatsuWidgets` shares `group.io.github.kotatsuredo.kotatsu` App Group container with `KotatsuApp`.
+
+---
+
+## UI & Screen Tour
+
+> **Note**: Pre-rendered screenshot assets are not bundled in the repository yet (active development is verified via macOS GitHub Actions Simulator builds and `KotatsuUITests`). You can launch `KotatsuApp` in Xcode Simulator on macOS to preview all screens below.
+
+| Screen | Entry Point (`KotatsuFeatures`) | Purpose |
+| :--- | :--- | :--- |
+| **App Shell** | `MainShellView` | Tab-based navigation with independent `NavigationStack` paths and deep-link routing (`AppRouter`) |
+| **Discover** | `DiscoverView` | Source switcher, filter sheets, sort orders, and paginated manga grid |
+| **Library** | `LibraryView` | Grid/list toggle, favorite categories, reading progress badges, and download status |
+| **Search** | `SearchView` | Debounced query input with multi-source search results |
+| **Manga Details** | `MangaDetailsView` | Cover, synopsis, tags, favorite/category assignment, and chapter list |
+| **Manga Reader** | `ReaderView` | Multi-mode reader, zoom/tap zones, image filters, scribble overlay, and per-manga settings |
+| **Novel Reader & TTS** | `NovelReaderView` | TextKit 2 EPUB reader with themes, TOC, highlights, and native TTS controls |
+| **Settings** | `SettingsView` | Global reader defaults, network/DoH options, storage management, and `.bk.zip` backup/restore |
+
+---
+
+## Architecture & Module Structure
+
+`Package.swift` defines 8 acyclic Swift Package library targets consumed by `KotatsuApp` and `KotatsuWidgets` (configured via `project.yml`):
+
+```mermaid
+flowchart TD
+    App["KotatsuApp (iOS App)"] --> Features["KotatsuFeatures"]
+    Widgets["KotatsuWidgets (WidgetKit)"] --> Core["KotatsuCore"]
+    Widgets --> Database["KotatsuDatabase"]
+
+    Features --> Reader["KotatsuReader"]
+    Features --> Integrations["KotatsuIntegrations"]
+    Features --> Storage["KotatsuStorage"]
+    Features --> Parsers["KotatsuParsers"]
+
+    Reader --> Storage
+    Reader --> Parsers
+    Integrations --> Storage
+    Storage --> Parsers
+    Storage --> Database
+    Parsers --> Database
+    Parsers --> Network["KotatsuNetwork"]
+    Database --> Core
+    Network --> Core
+```
+
+| Target | Type | Responsibility |
+| :--- | :--- | :--- |
+| `KotatsuCore` | SPM Library | Domain models, `AppSettings`, `AppLogger`, `AppError`, navigation routes, deep-link parsing |
+| `KotatsuDatabase` | SPM Library | `MangaDatabase` (`v1`–`v8`), `CommunityDatabase`, GRDB records, repositories, integrity checks |
+| `KotatsuNetwork` | SPM Library | `URLSessionHTTPClient`, `ImageLoaderActor`, `ImageDownsampler`, `ParserURLSecurityValidator`, DoH & interceptors |
+| `KotatsuStorage` | SPM Library | `DownloadManagerActor`, `BackgroundDownloadCoordinator`, `OfflineStorageManager`, `LocalStorageManager` |
+| `KotatsuParsers` | SPM Library | `JavaScriptParserEngine`, `SwiftSoup` helpers, `ParserRegistryActor`, `ShinigamiParser`, `MangaRepositoryFactory` |
+| `KotatsuReader` | SPM Library | `ReaderViewModel`, `PagePreloader`, `ReadingProgressManager`, `ImageFilterPipeline`, `EPUBEngine`, `NovelSpeechEngine` |
+| `KotatsuIntegrations` | SPM Library | `.bk.zip` v2 `BackupService` export & atomic restore |
+| `KotatsuFeatures` | SPM Library | SwiftUI views, view models, `AppContainer`, `AppRouter`, design system |
+| `KotatsuApp` | iOS App | `@main` SwiftUI app, `AppDelegate`, entitlements, `Info.plist`, `PrivacyInfo.xcprivacy` |
+| `KotatsuWidgets` | App Extension | WidgetKit extension sharing App Group `group.io.github.kotatsuredo.kotatsu` |
+| `KotatsuUITests` | UI Test Bundle | Deterministic XCUITest suite targeting `KotatsuApp` |
+
+---
+
+## Tech Stack & Dependencies
+
+- **Language & UI**: Swift 5.10, SwiftUI, UIKit (`UIScrollView`, `UIViewRepresentable`), Observation (`@Observable`), Swift Concurrency (`actor`, `async/await`)
+- **Minimum Target**: iOS 17.0 (`TARGETED_DEVICE_FAMILY: 1,2` — iPhone & iPad)
+- **Apple Frameworks**: `Foundation`, `SwiftUI`, `UIKit`, `AVFoundation`, `CoreImage`, `JavaScriptCore`, `WidgetKit`, `CryptoKit`, `Network`, `UniformTypeIdentifiers`, `OSLog`
+- **Swift Package Dependencies** (`Package.swift`):
+  - [`GRDB.swift`](https://github.com/groue/GRDB.swift) (`>= 6.29.3`, MIT) — SQLite persistence & migrations
+  - [`SwiftSoup`](https://github.com/scinfu/SwiftSoup) (`>= 2.7.5`, MIT) — HTML parsing & EPUB sanitization
+  - [`ZIPFoundation`](https://github.com/weichsel/ZIPFoundation) (`>= 0.9.19`, MIT) — `.epub` reading & `.bk.zip` archives
+
+---
+
+## Getting Started (macOS)
+
+### Prerequisites
+- **macOS** 14.5+ / 15+
+- **Xcode** 16.4+ (iOS 17.0+ SDK, Swift 5.10)
+- **XcodeGen** (`brew install xcodegen`)
+
+### Clone & Build
 
 ```bash
-# Resolve SPM dependencies
+# 1. Clone the repository
+git clone https://github.com/P-Pagi/kotatsu-redo-ios.git
+cd kotatsu-redo-ios
+
+# 2. Resolve Swift Package dependencies
 swift package resolve
 
-# Run full validation (lint, SPM tests, XcodeGen, KotatsuWidgets & KotatsuApp builds)
+# 3. Generate Kotatsu.xcodeproj from project.yml
+xcodegen generate
+
+# 4. Open in Xcode (optional)
+open Kotatsu.xcodeproj
+```
+
+### One-Command Full Validation (macOS)
+
+[`scripts/validate_macos.sh`](scripts/validate_macos.sh) runs toolchain checks, plist/entitlement/privacy manifest linting, `swift package resolve`, SPM XCTests on an eligible iOS Simulator, `xcodegen generate`, `KotatsuWidgets` build, and `KotatsuApp` build:
+
+```bash
 chmod +x scripts/validate_macos.sh
 ./scripts/validate_macos.sh
 ```
 
+Logs and `.xcresult` bundles are written to `build_logs/`.
+
 ---
 
-## Third-Party Notices & License
+## Testing & Continuous Integration
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for Swift Package Manager dependency licenses (`GRDB.swift`, `SwiftSoup`, `ZIPFoundation`) and upstream `Kotatsu-Redo` (GPL-3.0) attribution.
+### Test Suites
+- **Swift Package Unit & Integration Tests** (`Package.swift`):
+  - `KotatsuCoreTests`
+  - `KotatsuDatabaseTests`
+  - `KotatsuNetworkTests`
+  - `KotatsuParsersTests` (includes `ShinigamiParserTests`)
+  - `KotatsuFeaturesTests`
+- **UI Tests** (`project.yml`):
+  - `KotatsuUITests` (deterministic launch, tab navigation, Discover, Library, Search, and Settings smoke/E2E flows)
+
+### Running Optional Live Source Validation
+Live network tests are **disabled by default** in CI (`XCTSkipUnless(KOTATSU_RUN_LIVE_TESTS == "1")`) so `push` and `pull_request` runs remain deterministic. To run the optional live `ShinigamiParser` test locally on macOS (before `xcodegen generate` or specifying `-scheme Kotatsu-Package` when no `.xcodeproj` shadows it):
+
+```bash
+TEST_RUNNER_KOTATSU_RUN_LIVE_TESTS=1 xcodebuild \
+  -scheme Kotatsu-Package \
+  -destination "platform=iOS Simulator,name=iPhone 16" \
+  -only-testing:KotatsuParsersTests/ShinigamiParserTests/testOptionalLiveShinigamiSearchAndDetails \
+  test
+```
+
+### GitHub Actions CI
+[`.github/workflows/ios-ci.yml`](.github/workflows/ios-ci.yml) runs on `macos-15` with Xcode `16.4`:
+1. Plist, entitlements, and `PrivacyInfo.xcprivacy` linting (`plutil -lint`).
+2. `swift package resolve` & full SPM `xcodebuild -scheme Kotatsu-Package test`.
+3. Optional live Shinigami validation on manual `workflow_dispatch` when `run_live_tests: true`.
+4. `xcodegen generate`, `KotatsuWidgets` build, `KotatsuApp` build, and `KotatsuUITests` execution.
+
+---
+
+## Roadmap
+
+- [x] **Phase 0–1**: Architecture validation, 8-module SPM structure, GRDB `MangaDatabase` & `CommunityDatabase`
+- [x] **Phase 2–3**: Source management, `JavaScriptParserEngine`, `HTTPClient`, discovery, cross-source search, manga details
+- [x] **Phase 4–5**: Reading engine, library, categories, bookmarks, background downloads, offline integrity
+- [x] **Phase 6**: Advanced zoom, tap zones, Core Image filters, Scribble-to-Erase, 24 reader preferences, EPUB TextKit 2 reader, native AVFoundation TTS
+- [x] **Phase 7**: SSRF/redirect hardening, DB migration `v8`, `.bk.zip` v2 backup completion, Privacy Manifests, GitHub Actions CI
+- [x] **Phase 8**: `KotatsuUITests`, E2E validation, `ShinigamiParser` port & live API/image validation
+- [ ] **Physical Device & Distribution**: Real-device runtime QA checklist, code signing / TestFlight provisioning
+
+---
+
+## Acknowledgements & License
+
+- **Upstream Reference**: Inspired by [Kotatsu-Redo](https://github.com/Kotatsu-Redo/Kotatsu-Redo) (licensed under **GPL-3.0**). No Android Java/Kotlin source files are compiled into this repository.
+- **License & Third-Party Notices**: See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for Swift Package Manager dependency licenses (`GRDB.swift`, `SwiftSoup`, `ZIPFoundation`), Apple system frameworks, and the repository's root license notice (pending explicit project-owner confirmation between clean-room licensing and GPL-3.0 inheritance).
