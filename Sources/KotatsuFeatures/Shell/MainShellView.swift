@@ -87,7 +87,12 @@ public struct MainShellView: View {
 	private func rootView(for tab: NavItem) -> some View {
 		switch tab {
 		case .home:
-			HomeView(router: router)
+			HomeView(
+				router: router,
+				historyStore: container.historyStore,
+				favouritesStore: container.favouritesStore,
+				imageLoader: container.imageLoader
+			)
 		case .discover:
 			DiscoverView(
 				viewModel: DiscoverViewModel(
@@ -110,7 +115,12 @@ public struct MainShellView: View {
 				imageLoader: container.imageLoader
 			)
 		case .history:
-			HistoryView(appState: appState)
+			HistoryView(
+				appState: appState,
+				historyStore: container.historyStore,
+				imageLoader: container.imageLoader,
+				router: router
+			)
 		case .settings:
 			SettingsView(appState: appState, router: router)
 		case .bookmarks:
@@ -119,7 +129,12 @@ public struct MainShellView: View {
 				router: router
 			)
 		default:
-			HomeView(router: router)
+			HomeView(
+				router: router,
+				historyStore: container.historyStore,
+				favouritesStore: container.favouritesStore,
+				imageLoader: container.imageLoader
+			)
 		}
 	}
 
@@ -130,7 +145,26 @@ public struct MainShellView: View {
 			switch section {
 			case .appearance:
 				AppearanceSettingsView(appState: appState)
-			default:
+			case .reader:
+				GlobalReaderSettingsView(settings: container.settings)
+			case .sources:
+				SourcesSettingsView(sourcesRepository: container.sourcesRepository)
+			case .backups:
+				BackupSettingsView(backupService: container.backupService)
+			case .network:
+				NetworkSettingsView(settings: container.settings, imageLoader: container.imageLoader)
+			case .storage:
+				StorageManagementView(
+					storageManager: container.offlineStorageManager,
+					downloadManager: container.downloadManager,
+					downloadStore: container.downloadStore,
+					imageLoader: container.imageLoader
+				)
+			case .security:
+				SecuritySettingsView(appState: appState, historyStore: container.historyStore)
+			case .about:
+				AboutSettingsView()
+			case .tracker, .sync:
 				SettingsDetailPlaceholderView(section: section)
 			}
 		case .search(let query):

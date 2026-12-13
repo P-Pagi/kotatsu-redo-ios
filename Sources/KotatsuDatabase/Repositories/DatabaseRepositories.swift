@@ -24,10 +24,47 @@ public protocol FavouritesStoreProtocol: Sendable {
 	func fetchLibraryEntries(categoryId: Int64?) async throws -> [LibraryMangaEntry]
 }
 
+public struct HistoryEntry: Identifiable, Hashable, Sendable {
+	public var id: Int64 { mangaId }
+	public let mangaId: Int64
+	public let mangaTitle: String
+	public let coverUrl: String?
+	public let sourceName: String
+	public let chapterId: Int64
+	public let chapterLabel: String?
+	public let page: Int
+	public let percent: Float
+	public let updatedAt: Int64
+
+	public init(
+		mangaId: Int64,
+		mangaTitle: String,
+		coverUrl: String?,
+		sourceName: String,
+		chapterId: Int64,
+		chapterLabel: String?,
+		page: Int,
+		percent: Float,
+		updatedAt: Int64
+	) {
+		self.mangaId = mangaId
+		self.mangaTitle = mangaTitle
+		self.coverUrl = coverUrl
+		self.sourceName = sourceName
+		self.chapterId = chapterId
+		self.chapterLabel = chapterLabel
+		self.page = page
+		self.percent = percent
+		self.updatedAt = updatedAt
+	}
+}
+
 public protocol HistoryStoreProtocol: Sendable {
 	func upsert(_ record: HistoryRecord) async throws
 	func find(mangaId: Int64) async throws -> HistoryRecord?
+	func listRecentEntries(limit: Int) async throws -> [HistoryEntry]
 	func softDelete(mangaId: Int64) async throws
+	func clearAll() async throws
 	func restore(mangaId: Int64) async throws
 }
 
@@ -177,12 +214,52 @@ public actor GRDBHistoryStore: HistoryStoreProtocol {
 		}
 	}
 
+	public func listRecentEntries(limit: Int = 50) throws -> [HistoryEntry] {
+		try database.read { db in
+			let records = try HistoryRecord
+				.filter(Column("deleted_at") == 0)
+				.order(Column("updated_at").desc)
+				.limit(max(1, limit))
+				.fetchAll(db)
+			return try records.compactMap { record in
+				guard let manga = try MangaRecord.fetchOne(db, key: record.mangaId) else {
+					return nil
+				}
+				let chapter = try ChapterRecord
+					.filter(Column("manga_id") == record.mangaId && Column("chapter_id") == record.chapterId)
+					.fetchOne(db)
+				let label = chapter.map { MangaChapter.formatShortTitle(number: $0.number) }
+				return HistoryEntry(
+					mangaId: record.mangaId,
+					mangaTitle: manga.title,
+					coverUrl: manga.coverUrl,
+					sourceName: manga.source,
+					chapterId: record.chapterId,
+					chapterLabel: label,
+					page: record.page,
+					percent: record.percent,
+					updatedAt: record.updatedAt
+				)
+			}
+		}
+	}
+
 	public func softDelete(mangaId: Int64) throws {
 		try database.write { db in
 			let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
 			try db.execute(
 				sql: "UPDATE history SET deleted_at = ? WHERE manga_id = ?",
 				arguments: [nowMs, mangaId]
+			)
+		}
+	}
+
+	public func clearAll() throws {
+		try database.write { db in
+			let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+			try db.execute(
+				sql: "UPDATE history SET deleted_at = ? WHERE deleted_at = 0",
+				arguments: [nowMs]
 			)
 		}
 	}
