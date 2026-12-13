@@ -126,8 +126,10 @@ final class KotatsuUITests: XCTestCase {
 		app.swipeLeft()
 		XCTAssertTrue(app.staticTexts["2 / 3"].waitForExistence(timeout: 5), "Swiping left should advance to page 2 / 3")
 
-		// Tap center tap-zone on the app window to toggle Reader toolbar & progress slider
-		app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+		// Tap center of Reader scrollView to toggle Reader toolbar & progress slider
+		let readerScroll = app.scrollViews.firstMatch
+		XCTAssertTrue(readerScroll.waitForExistence(timeout: 5))
+		readerScroll.tap()
 		let closeBtn = app.buttons["reader.closeButton"]
 		XCTAssertTrue(closeBtn.waitForExistence(timeout: 5), "Center tap should reveal Reader toolbar and closeButton")
 
