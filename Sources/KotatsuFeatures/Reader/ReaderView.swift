@@ -260,17 +260,34 @@ public struct ReaderView: View {
 					}
 
 					if viewModel.hasNextChapter {
-						VStack(spacing: AppSpacing.sm) {
-							AppButton(
-								"Continue to \(viewModel.nextChapterLabel ?? "Next Chapter")",
-								systemImage: "arrow.right.circle.fill",
-								variant: .primary
-							) {
-								Task { await viewModel.goToNextChapter() }
+						if viewModel.autoNextChapter {
+							HStack(spacing: AppSpacing.xs) {
+								ProgressView()
+								Text("Loading \(viewModel.nextChapterLabel ?? "Next Chapter")...")
+									.font(AppTypography.caption)
+									.foregroundStyle(AppTheme.textSecondary)
 							}
+							.frame(maxWidth: .infinity)
+							.padding(.vertical, AppSpacing.lg)
+							.task(id: viewModel.currentChapter?.id) {
+								guard !viewModel.isLoading else { return }
+								try? await Task.sleep(nanoseconds: 300_000_000)
+								guard !Task.isCancelled, viewModel.autoNextChapter, viewModel.hasNextChapter else { return }
+								await viewModel.goToNextChapter()
+							}
+						} else {
+							VStack(spacing: AppSpacing.sm) {
+								AppButton(
+									"Continue to \(viewModel.nextChapterLabel ?? "Next Chapter")",
+									systemImage: "arrow.right.circle.fill",
+									variant: .primary
+								) {
+									Task { await viewModel.goToNextChapter() }
+								}
+							}
+							.padding(.horizontal, AppSpacing.md)
+							.padding(.vertical, AppSpacing.xl)
 						}
-						.padding(.horizontal, AppSpacing.md)
-						.padding(.vertical, AppSpacing.xl)
 					}
 				}
 				.scaleEffect(webtoonZoomScale, anchor: .center)
@@ -326,10 +343,8 @@ public struct ReaderView: View {
 		}
 		restoredScrollChapterId = chapterId
 		let targetId = viewModel.pages[viewModel.currentPageIndex].id
-		if viewModel.currentPageIndex > 0 {
-			DispatchQueue.main.async {
-				proxy.scrollTo(targetId, anchor: .top)
-			}
+		DispatchQueue.main.async {
+			proxy.scrollTo(targetId, anchor: .top)
 		}
 	}
 
