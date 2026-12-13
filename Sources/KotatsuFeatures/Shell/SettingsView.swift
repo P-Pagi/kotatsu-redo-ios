@@ -39,12 +39,14 @@ public struct SettingsView: View {
 							.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall))
 						}
 						.buttonStyle(.plain)
+						.accessibilityIdentifier("settings.section.\(section.rawValue.lowercased())")
 					}
 				}
 				.padding(AppSpacing.md)
 			}
 		}
 		.background(AppTheme.backgroundPrimary)
+		.accessibilityIdentifier("settings.root")
 	}
 }
 

@@ -30,6 +30,7 @@ public struct SearchView: View {
 						),
 						systemImage: "magnifyingglass"
 					)
+					.accessibilityIdentifier("search.queryField")
 					.onSubmit {
 						viewModel.executeSearchNow()
 					}
@@ -49,6 +50,7 @@ public struct SearchView: View {
 							.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall))
 					}
 					.buttonStyle(.plain)
+					.accessibilityIdentifier("search.sourceFilterButton")
 				}
 				.padding(.horizontal, AppSpacing.md)
 				.padding(.top, AppSpacing.sm)
@@ -169,6 +171,7 @@ public struct SearchView: View {
 									}
 								}
 								.buttonStyle(.plain)
+					.accessibilityIdentifier("search.sourceFilterButton")
 							}
 						}
 					}
@@ -216,6 +219,7 @@ private struct SourceSelectionSheet: View {
 						}
 					}
 					.buttonStyle(.plain)
+					.accessibilityIdentifier("search.sourceFilterButton")
 				}
 			}
 			.navigationTitle("Search Sources")

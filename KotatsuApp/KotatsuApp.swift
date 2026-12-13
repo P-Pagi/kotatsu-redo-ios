@@ -37,7 +37,19 @@ struct KotatsuApp: App {
 	private func bootstrap() {
 		do {
 			initError = nil
-			let initialized = try AppContainer()
+			let args = ProcessInfo.processInfo.arguments
+			let isUITesting = args.contains("--uitesting")
+			let initialized: AppContainer
+			if isUITesting {
+				let suiteName = "kotatsu.uitesting.\(UUID().uuidString)"
+				let defaults = UserDefaults(suiteName: suiteName)
+				initialized = try AppContainer(userDefaults: defaults, inMemoryDatabase: true)
+				if args.contains("--uitesting-open-reader-fixture") {
+					initialized.router.presentReader(mangaId: 999_001, chapterId: 999_002, page: 0)
+				}
+			} else {
+				initialized = try AppContainer()
+			}
 			appDelegate.backgroundCoordinator = initialized.backgroundDownloadCoordinator
 			container = initialized
 		} catch {

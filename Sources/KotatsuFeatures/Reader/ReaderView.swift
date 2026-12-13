@@ -30,6 +30,7 @@ public struct ReaderView: View {
 							Task { await viewModel.start() }
 						}
 					}
+					.accessibilityIdentifier("reader.errorState")
 				} else if !viewModel.pages.isEmpty {
 					readerSurface(size: geometry.size)
 				}

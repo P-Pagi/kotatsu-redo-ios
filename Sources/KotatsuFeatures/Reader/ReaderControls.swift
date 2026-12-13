@@ -48,6 +48,7 @@ public struct ReaderToolbar: View {
 						.frame(width: 36, height: 36)
 				}
 				.buttonStyle(.plain)
+				.accessibilityIdentifier("reader.closeButton")
 
 				VStack(alignment: .leading, spacing: 2) {
 					Text(title)

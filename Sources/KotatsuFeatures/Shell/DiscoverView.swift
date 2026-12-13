@@ -44,6 +44,7 @@ public struct DiscoverView: View {
 							.foregroundStyle(AppTheme.textPrimary)
 					}
 					.buttonStyle(.plain)
+					.accessibilityIdentifier("discover.searchButton")
 				}
 			}
 
@@ -54,6 +55,7 @@ public struct DiscoverView: View {
 			contentBody
 		}
 		.background(AppTheme.backgroundPrimary)
+		.accessibilityIdentifier("discover.root")
 		.task {
 			if viewModel.sources.isEmpty {
 				await viewModel.loadSources()

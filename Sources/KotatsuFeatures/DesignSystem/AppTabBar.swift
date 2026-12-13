@@ -42,6 +42,7 @@ public struct AppTabBar: View {
 						.contentShape(Rectangle())
 					}
 					.buttonStyle(.plain)
+					.accessibilityIdentifier("tab.\(item.rawValue.lowercased())")
 				}
 			}
 			.padding(.horizontal, AppSpacing.xs)

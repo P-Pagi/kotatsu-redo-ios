@@ -53,6 +53,7 @@ public struct LibraryView: View {
 							.foregroundStyle(AppTheme.textPrimary)
 					}
 					.buttonStyle(.plain)
+					.accessibilityIdentifier("library.layoutToggleButton")
 
 					Menu {
 						Button("Import EPUB", systemImage: "doc.badge.plus") {

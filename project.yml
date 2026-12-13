@@ -58,14 +58,33 @@ targets:
       - package: KotatsuLocal
         product: KotatsuDatabase
 
+  KotatsuUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: KotatsuUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kotatsuredo.kotatsu.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.10"
+        TEST_TARGET_NAME: KotatsuApp
+    dependencies:
+      - target: KotatsuApp
+
 schemes:
   KotatsuApp:
     build:
       targets:
         KotatsuApp: all
         KotatsuWidgets: all
+        KotatsuUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - KotatsuUITests
     archive:
       config: Release
   KotatsuWidgets:
