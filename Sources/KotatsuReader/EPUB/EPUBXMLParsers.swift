@@ -94,7 +94,7 @@ public final class EPUBPackageParser: NSObject, XMLParserDelegate {
 		}
 
 		var coverHref: String?
-		if let coverMetaId, let item = delegate.manifestItems[coverMetaId] {
+		if let coverMetaId = delegate.coverMetaId, let item = delegate.manifestItems[coverMetaId] {
 			coverHref = item.href
 		} else if let coverPropItem = delegate.manifestItems.values.first(where: {
 			$0.properties?.split(separator: " ").contains("cover-image") == true
