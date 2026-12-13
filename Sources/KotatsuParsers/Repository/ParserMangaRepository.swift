@@ -9,7 +9,7 @@ public protocol ErrorResolutionHandling: Sendable {
 
 public final class ParserMangaRepository: MangaRepositoryProtocol, @unchecked Sendable {
 	public let source: AnyMangaSource
-	public let sortOrders: Set<SortOrder>
+	public let sortOrders: Set<KotatsuCore.SortOrder>
 	public let filterCapabilities: MangaListFilterCapabilities
 
 	private let parser: any MangaParserProtocol
@@ -39,7 +39,7 @@ public final class ParserMangaRepository: MangaRepositoryProtocol, @unchecked Se
 		self.errorHandler = errorHandler
 	}
 
-	public func getList(offset: Int, order: SortOrder?, filter: MangaListFilter?) async throws -> [Manga] {
+	public func getList(offset: Int, order: KotatsuCore.SortOrder?, filter: MangaListFilter?) async throws -> [Manga] {
 		try await executeWithRecovery {
 			try await self.probeRecorder.measure(sourceName: self.source.name) {
 				try await self.parser.getList(offset: offset, order: order, filter: filter)
@@ -183,7 +183,7 @@ public actor MangaRepositoryFactory: MangaRepositoryFactoryProtocol {
 
 private final class DelegatingMangaRepository: MangaRepositoryProtocol, @unchecked Sendable {
 	let source: AnyMangaSource
-	let sortOrders: Set<SortOrder> = Set(SortOrder.allCases)
+	let sortOrders: Set<KotatsuCore.SortOrder> = Set(KotatsuCore.SortOrder.allCases)
 	let filterCapabilities = MangaListFilterCapabilities()
 	private let factory: MangaRepositoryFactory
 
@@ -192,7 +192,7 @@ private final class DelegatingMangaRepository: MangaRepositoryProtocol, @uncheck
 		self.factory = factory
 	}
 
-	func getList(offset: Int, order: SortOrder?, filter: MangaListFilter?) async throws -> [Manga] {
+	func getList(offset: Int, order: KotatsuCore.SortOrder?, filter: MangaListFilter?) async throws -> [Manga] {
 		try await factory.resolveRepository(for: source).getList(offset: offset, order: order, filter: filter)
 	}
 

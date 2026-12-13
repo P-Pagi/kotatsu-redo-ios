@@ -12,11 +12,11 @@ final class Phase5LibraryOfflineTests: XCTestCase {
 	private struct OfflineFixtureParser: MangaParserProtocol {
 		let source = AnyMangaSource(name: "OFF_FIX", title: "Offline Fixture")
 		let domains = ["offline.fixture"]
-		let sortOrders: Set<SortOrder> = [.popularity]
+		let sortOrders: Set<KotatsuCore.SortOrder> = [.popularity]
 		let filterCapabilities = MangaListFilterCapabilities()
 		let pages: [MangaPage]
 
-		func getList(offset: Int, order: SortOrder?, filter: MangaListFilter?) async throws -> [Manga] { [] }
+		func getList(offset: Int, order: KotatsuCore.SortOrder?, filter: MangaListFilter?) async throws -> [Manga] { [] }
 		func getDetails(manga: Manga) async throws -> Manga { manga }
 		func getPages(chapter: MangaChapter) async throws -> [MangaPage] { pages }
 	}

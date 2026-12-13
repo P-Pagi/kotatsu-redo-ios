@@ -4,7 +4,7 @@ import KotatsuCore
 public final class JavaScriptMangaParser: MangaParserProtocol, @unchecked Sendable {
 	public let source: AnyMangaSource
 	public let domains: [String]
-	public let sortOrders: Set<SortOrder>
+	public let sortOrders: Set<KotatsuCore.SortOrder>
 	public let filterCapabilities: MangaListFilterCapabilities
 
 	private let session: JavaScriptParserSession
@@ -14,7 +14,7 @@ public final class JavaScriptMangaParser: MangaParserProtocol, @unchecked Sendab
 		manifestEntry: ParserManifestEntry,
 		script: String,
 		loaderContext: any MangaLoaderContextProtocol,
-		sortOrders: Set<SortOrder> = [.updated, .popularity, .newest],
+		sortOrders: Set<KotatsuCore.SortOrder> = [.updated, .popularity, .newest],
 		filterCapabilities: MangaListFilterCapabilities = MangaListFilterCapabilities(),
 		executionTimeoutSeconds: TimeInterval = 15.0
 	) throws {
@@ -36,7 +36,7 @@ public final class JavaScriptMangaParser: MangaParserProtocol, @unchecked Sendab
 		)
 	}
 
-	public func getList(offset: Int, order: SortOrder?, filter: MangaListFilter?) async throws -> [Manga] {
+	public func getList(offset: Int, order: KotatsuCore.SortOrder?, filter: MangaListFilter?) async throws -> [Manga] {
 		let domain = loaderContext.resolveDomain(for: source, defaultDomains: domains)
 		let args: [Any] = [
 			domain,

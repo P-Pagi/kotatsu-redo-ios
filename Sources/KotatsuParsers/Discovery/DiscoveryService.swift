@@ -33,7 +33,7 @@ public actor DiscoverySessionActor {
 		hasMore = true
 	}
 
-	public func loadCapabilitiesAndOptions(for source: AnyMangaSource) async throws -> (Set<SortOrder>, MangaListFilterCapabilities, MangaListFilterOptions) {
+	public func loadCapabilitiesAndOptions(for source: AnyMangaSource) async throws -> (Set<KotatsuCore.SortOrder>, MangaListFilterCapabilities, MangaListFilterOptions) {
 		let repo = try await repositoryFactory.resolveRepository(for: source)
 		let options = try await repo.getFilterOptions()
 		return (repo.sortOrders, repo.filterCapabilities, options)

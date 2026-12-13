@@ -2,16 +2,16 @@ import Foundation
 import KotatsuCore
 
 public struct SourceFilterState: Equatable, Sendable {
-	public var sortOrder: SortOrder
+	public var sortOrder: KotatsuCore.SortOrder
 	public var filter: MangaListFilter
-	public var availableSortOrders: [SortOrder]
+	public var availableSortOrders: [KotatsuCore.SortOrder]
 	public var capabilities: MangaListFilterCapabilities
 	public var options: MangaListFilterOptions
 
 	public init(
-		sortOrder: SortOrder = .popularity,
+		sortOrder: KotatsuCore.SortOrder = .popularity,
 		filter: MangaListFilter = MangaListFilter(),
-		availableSortOrders: [SortOrder] = [.popularity, .updated, .newest],
+		availableSortOrders: [KotatsuCore.SortOrder] = [.popularity, .updated, .newest],
 		capabilities: MangaListFilterCapabilities = MangaListFilterCapabilities(),
 		options: MangaListFilterOptions = MangaListFilterOptions()
 	) {
@@ -66,7 +66,7 @@ public struct SourceFilterState: Equatable, Sendable {
 		return result.isEmpty ? nil : result
 	}
 
-	public func sanitizedSortOrder() -> SortOrder {
+	public func sanitizedSortOrder() -> KotatsuCore.SortOrder {
 		if availableSortOrders.contains(sortOrder) {
 			return sortOrder
 		}

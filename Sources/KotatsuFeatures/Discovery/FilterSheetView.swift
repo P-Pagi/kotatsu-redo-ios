@@ -132,7 +132,7 @@ private struct FlowLayoutStack<Data: RandomAccessCollection, ID: Hashable, Conte
 	}
 }
 
-private extension SortOrder {
+private extension KotatsuCore.SortOrder {
 	var displayTitle: String {
 		switch self {
 		case .popularity: return "Popular"

@@ -10,11 +10,11 @@ final class Phase4ReaderTests: XCTestCase {
 	private struct ReaderFixtureParser: MangaParserProtocol {
 		let source = AnyMangaSource(name: "READER_FIX", title: "Reader Fixture")
 		let domains = ["reader.fixture"]
-		let sortOrders: Set<SortOrder> = [.popularity]
+		let sortOrders: Set<KotatsuCore.SortOrder> = [.popularity]
 		let filterCapabilities = MangaListFilterCapabilities()
 		let pages: [MangaPage]
 
-		func getList(offset: Int, order: SortOrder?, filter: MangaListFilter?) async throws -> [Manga] { [] }
+		func getList(offset: Int, order: KotatsuCore.SortOrder?, filter: MangaListFilter?) async throws -> [Manga] { [] }
 		func getDetails(manga: Manga) async throws -> Manga { manga }
 		func getPages(chapter: MangaChapter) async throws -> [MangaPage] { pages }
 	}

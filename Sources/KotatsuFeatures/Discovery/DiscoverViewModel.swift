@@ -63,7 +63,7 @@ public final class DiscoverViewModel {
 		do {
 			let (sortOrders, capabilities, options) = try await session.loadCapabilitiesAndOptions(for: info.source)
 			let orderedSorts = Array(sortOrders).sorted { $0.rawValue < $1.rawValue }
-			let defaultOrder = orderedSorts.contains(.popularity) ? SortOrder.popularity : (orderedSorts.first ?? .updated)
+			let defaultOrder = orderedSorts.contains(.popularity) ? KotatsuCore.SortOrder.popularity : (orderedSorts.first ?? .updated)
 			filterState = SourceFilterState(
 				sortOrder: defaultOrder,
 				filter: MangaListFilter(),

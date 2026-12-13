@@ -45,7 +45,7 @@ public final class CrossSourceSearchService: Sendable {
 								continuation.yield(.started(source: source))
 								do {
 									let repo = try await factory.resolveRepository(for: source)
-									let order = repo.sortOrders.contains(.relevance) ? SortOrder.relevance : repo.sortOrders.first
+									let order = repo.sortOrders.contains(.relevance) ? KotatsuCore.SortOrder.relevance : repo.sortOrders.first
 									let raw = try await repo.getList(offset: 0, order: order, filter: filter)
 									if Task.isCancelled { return }
 

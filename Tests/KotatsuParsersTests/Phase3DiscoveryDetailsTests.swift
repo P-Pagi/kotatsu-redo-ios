@@ -8,14 +8,14 @@ final class Phase3DiscoveryDetailsTests: XCTestCase {
 	private struct FixtureParser: MangaParserProtocol {
 		let source: AnyMangaSource
 		let domains: [String] = ["fixture.local"]
-		let sortOrders: Set<SortOrder>
+		let sortOrders: Set<KotatsuCore.SortOrder>
 		let filterCapabilities: MangaListFilterCapabilities
 		let pagesByOffset: [Int: [Manga]]
 		let detailsResult: Result<Manga, Error>?
 
 		init(
 			source: AnyMangaSource,
-			sortOrders: Set<SortOrder> = [.popularity, .updated],
+			sortOrders: Set<KotatsuCore.SortOrder> = [.popularity, .updated],
 			filterCapabilities: MangaListFilterCapabilities = MangaListFilterCapabilities(),
 			pagesByOffset: [Int: [Manga]] = [:],
 			detailsResult: Result<Manga, Error>? = nil
@@ -27,7 +27,7 @@ final class Phase3DiscoveryDetailsTests: XCTestCase {
 			self.detailsResult = detailsResult
 		}
 
-		func getList(offset: Int, order: SortOrder?, filter: MangaListFilter?) async throws -> [Manga] {
+		func getList(offset: Int, order: KotatsuCore.SortOrder?, filter: MangaListFilter?) async throws -> [Manga] {
 			if let result = pagesByOffset[offset] {
 				return result
 			}
