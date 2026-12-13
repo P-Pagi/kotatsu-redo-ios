@@ -48,7 +48,7 @@ public final class JavaScriptMangaParser: MangaParserProtocol, @unchecked Sendab
 		guard let items = raw as? [[String: Any]] else {
 			throw AppError.parser(sourceName: source.name, message: "getList must return an array of manga objects")
 		}
-		return try items.map(normalizeManga(from:))
+		return try items.map { try normalizeManga(from: $0) }
 	}
 
 	public func getDetails(manga: Manga) async throws -> Manga {

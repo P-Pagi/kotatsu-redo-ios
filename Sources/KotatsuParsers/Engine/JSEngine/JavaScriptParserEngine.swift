@@ -13,15 +13,96 @@ import KotatsuNetwork
 /// - Limitation: `JavaScriptCore` public iOS API does not expose a mid-instruction preemptive interrupt for tight synchronous
 ///   `while(true){}` loops without private C SPI (`JSContextGroupSetExecutionTimeLimit`). Async operations and script calls
 ///   are bounded by a Swift `Task` timeout (`executionTimeoutSeconds`).
+private final class JSHTMLHandleStore: @unchecked Sendable {
+	private let lock = NSLock()
+	private var documents: [Int: HTMLDocument] = [:]
+	private var elements: [Int: HTMLElement] = [:]
+	private var nextHandleId: Int = 1
+	private let maxElementHandles: Int
+
+	init(maxElementHandles: Int) {
+		self.maxElementHandles = maxElementHandles
+	}
+
+	func reset() {
+		lock.lock()
+		defer { lock.unlock() }
+		documents.removeAll()
+		elements.removeAll()
+		nextHandleId = 1
+	}
+
+	func parseHTML(_ html: String, base: String?, defaultBaseURL: String) -> Int {
+		let resolvedBase = (base?.isEmpty == false) ? base! : defaultBaseURL
+		guard let doc = try? HTMLDocument.parse(html: html, baseURL: resolvedBase) else { return -1 }
+		lock.lock()
+		defer { lock.unlock() }
+		guard nextHandleId < maxElementHandles else { return -1 }
+		let id = nextHandleId
+		nextHandleId += 1
+		documents[id] = doc
+		return id
+	}
+
+	func selectDoc(_ docId: Int, css: String) -> [Int] {
+		lock.lock()
+		let doc = documents[docId]
+		lock.unlock()
+		guard let doc, let found = try? doc.select(css) else { return [] }
+		lock.lock()
+		defer { lock.unlock() }
+		return found.prefix(max(0, maxElementHandles - nextHandleId)).map { el in
+			let id = nextHandleId
+			nextHandleId += 1
+			elements[id] = el
+			return id
+		}
+	}
+
+	func selectElement(_ elId: Int, css: String) -> [Int] {
+		lock.lock()
+		let el = elements[elId]
+		lock.unlock()
+		guard let el, let found = try? el.select(css) else { return [] }
+		lock.lock()
+		defer { lock.unlock() }
+		return found.prefix(max(0, maxElementHandles - nextHandleId)).map { child in
+			let id = nextHandleId
+			nextHandleId += 1
+			elements[id] = child
+			return id
+		}
+	}
+
+	func elementText(_ elId: Int) -> String {
+		lock.lock()
+		let el = elements[elId]
+		lock.unlock()
+		return el?.text() ?? ""
+	}
+
+	func elementAttr(_ elId: Int, name: String) -> String {
+		lock.lock()
+		let el = elements[elId]
+		lock.unlock()
+		return el?.attr(name) ?? ""
+	}
+
+	func elementAbsUrl(_ elId: Int, name: String) -> String {
+		lock.lock()
+		let el = elements[elId]
+		lock.unlock()
+		return el?.absUrl(name) ?? ""
+	}
+}
+
 public actor JavaScriptParserSession {
 	private let sourceName: String
 	private let loaderContext: any MangaLoaderContextProtocol
 	private let executionTimeoutSeconds: TimeInterval
 	private let vm: JSVirtualMachine
 	private let context: JSContext
-	private var documents: [Int: HTMLDocument] = [:]
-	private var elements: [Int: HTMLElement] = [:]
-	private var nextHandleId: Int = 1
+	private let handleStore = JSHTMLHandleStore(maxElementHandles: JavaScriptParserSession.maxElementHandles)
 	private static let maxScriptBytes = 2 * 1024 * 1024
 	private static let maxElementHandles = 50_000
 
@@ -62,9 +143,7 @@ public actor JavaScriptParserSession {
 		arguments: [Any] = [],
 		domain: String
 	) async throws -> Any? {
-		documents.removeAll()
-		elements.removeAll()
-		nextHandleId = 1
+		handleStore.reset()
 
 		installHTMLBridge(into: context, defaultBaseURL: "https://\(domain)")
 
@@ -183,46 +262,29 @@ public actor JavaScriptParserSession {
 	}
 
 	private func installHTMLBridge(into context: JSContext, defaultBaseURL: String) {
-		let parseBlock: @convention(block) (String, String?) -> Int = { [weak self] html, base in
-			guard let self, self.nextHandleId < Self.maxElementHandles else { return -1 }
-			let resolvedBase = (base?.isEmpty == false) ? base! : defaultBaseURL
-			guard let doc = try? HTMLDocument.parse(html: html, baseURL: resolvedBase) else { return -1 }
-			let id = self.nextHandleId
-			self.nextHandleId += 1
-			self.documents[id] = doc
-			return id
+		let store = handleStore
+		let parseBlock: @convention(block) (String, String?) -> Int = { [weak store] html, base in
+			store?.parseHTML(html, base: base, defaultBaseURL: defaultBaseURL) ?? -1
 		}
 
-		let selectDocBlock: @convention(block) (Int, String) -> [Int] = { [weak self] docId, css in
-			guard let self, let doc = self.documents[docId], let found = try? doc.select(css) else { return [] }
-			return found.prefix(max(0, Self.maxElementHandles - self.nextHandleId)).map { el in
-				let id = self.nextHandleId
-				self.nextHandleId += 1
-				self.elements[id] = el
-				return id
-			}
+		let selectDocBlock: @convention(block) (Int, String) -> [Int] = { [weak store] docId, css in
+			store?.selectDoc(docId, css: css) ?? []
 		}
 
-		let selectElBlock: @convention(block) (Int, String) -> [Int] = { [weak self] elId, css in
-			guard let self, let el = self.elements[elId], let found = try? el.select(css) else { return [] }
-			return found.prefix(max(0, Self.maxElementHandles - self.nextHandleId)).map { child in
-				let id = self.nextHandleId
-				self.nextHandleId += 1
-				self.elements[id] = child
-				return id
-			}
+		let selectElBlock: @convention(block) (Int, String) -> [Int] = { [weak store] elId, css in
+			store?.selectElement(elId, css: css) ?? []
 		}
 
-		let textBlock: @convention(block) (Int) -> String = { [weak self] elId in
-			self?.elements[elId]?.text() ?? ""
+		let textBlock: @convention(block) (Int) -> String = { [weak store] elId in
+			store?.elementText(elId) ?? ""
 		}
 
-		let attrBlock: @convention(block) (Int, String) -> String = { [weak self] elId, attrName in
-			self?.elements[elId]?.attr(attrName) ?? ""
+		let attrBlock: @convention(block) (Int, String) -> String = { [weak store] elId, attrName in
+			store?.elementAttr(elId, name: attrName) ?? ""
 		}
 
-		let absUrlBlock: @convention(block) (Int, String) -> String = { [weak self] elId, attrName in
-			self?.elements[elId]?.absUrl(attrName) ?? ""
+		let absUrlBlock: @convention(block) (Int, String) -> String = { [weak store] elId, attrName in
+			store?.elementAbsUrl(elId, name: attrName) ?? ""
 		}
 
 		context.setObject(parseBlock, forKeyedSubscript: "__htmlParse" as NSString)
