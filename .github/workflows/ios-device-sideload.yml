@@ -52,6 +52,7 @@ jobs:
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             ARCHS=arm64 \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -71,8 +72,11 @@ jobs:
           plutil -lint "$APP_PATH/Info.plist"
           BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")
           EXEC_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_PATH/Info.plist")
+          SHORT_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+          BUILD_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
           echo "CFBundleIdentifier=$BUNDLE_ID" | tee build_sideload/logs/ipa_validation.log
           echo "CFBundleExecutable=$EXEC_NAME" | tee -a build_sideload/logs/ipa_validation.log
+          echo "Version=$SHORT_VER ($BUILD_VER)" | tee -a build_sideload/logs/ipa_validation.log
           if [[ "$BUNDLE_ID" != "io.github.kotatsuredo.kotatsu" ]]; then
             echo "ERROR: Unexpected CFBundleIdentifier: $BUNDLE_ID"
             exit 1

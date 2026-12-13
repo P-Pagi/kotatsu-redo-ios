@@ -20,6 +20,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.kotatsuredo.kotatsu
         INFOPLIST_FILE: KotatsuApp/Info.plist
         CODE_SIGN_ENTITLEMENTS: KotatsuApp/KotatsuApp.entitlements
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "5.10"
         TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
@@ -51,6 +54,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.kotatsuredo.kotatsu.widgets
         INFOPLIST_FILE: KotatsuWidgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: KotatsuWidgets/KotatsuWidgets.entitlements
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.10"
     dependencies:
       - package: KotatsuLocal
