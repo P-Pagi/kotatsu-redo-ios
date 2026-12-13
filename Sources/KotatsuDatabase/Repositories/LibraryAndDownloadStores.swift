@@ -226,7 +226,7 @@ public extension GRDBFavouritesStore {
 						lastReadAt: history?.updatedAt,
 						readingPercent: history?.percent ?? 0,
 						totalChapters: chapters.count,
-						latestChapterTitle: chapters.last?.toDomain().shortDisplayTitle,
+						latestChapterTitle: chapters.last.map { MangaChapter.formatShortTitle(number: $0.number) },
 						latestChapterUploadDate: chapters.map(\.uploadDate).max() ?? 0,
 						downloadedChaptersCount: downloadedCount
 					)
@@ -293,7 +293,7 @@ public extension GRDBBookmarksStore {
 					bookmark: b,
 					mangaTitle: manga?.title ?? "Unknown Manga",
 					mangaSource: manga?.source ?? "UNKNOWN",
-					chapterTitle: chapter?.toDomain().shortDisplayTitle,
+					chapterTitle: chapter.map { MangaChapter.formatShortTitle(number: $0.number) },
 					isChapterAvailable: chapter != nil || b.chapterId == 0
 				)
 			}

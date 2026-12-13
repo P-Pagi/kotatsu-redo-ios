@@ -80,6 +80,10 @@ public struct MangaChapter: Identifiable, Hashable, Codable, Sendable {
 	}
 
 	public var shortDisplayTitle: String {
+		Self.formatShortTitle(number: number)
+	}
+
+	public static func formatShortTitle(number: Float) -> String {
 		if number.truncatingRemainder(dividingBy: 1) == 0 {
 			return "Chapter \(Int(number))"
 		}
