@@ -264,7 +264,7 @@ final class Phase8_1E2EValidationTests: XCTestCase {
 			probeRecorder: SourceProbeRecorder(store: GRDBCommunityStatsStore(database: commDB))
 		)
 		let offlinePageRepo = ReaderPageRepository(repositoryFactory: offlineFactory, offlineStore: storageManager)
-		let offlinePages = try await offlinePageRepo.loadPages(manga: manga, chapter: ch1)
+		let offlinePages = try await offlinePageRepo.fetchPages(for: ch1, mangaId: manga.id)
 		XCTAssertEqual(offlinePages.count, 1)
 		XCTAssertTrue(offlinePages[0].resolvedURL?.isFileURL ?? false)
 
@@ -275,8 +275,10 @@ final class Phase8_1E2EValidationTests: XCTestCase {
 		}
 		let deletedRec = try await downloadStore.find(mangaId: 7000, chapterId: 7001)
 		XCTAssertNil(deletedRec)
-		XCTAssertNotNil(try await mangaStore.findDomain(mangaId: 7000))
-		XCTAssertEqual(try await historyStore.find(mangaId: 7000)?.chapterId, 7001)
+		let preservedManga = try await mangaStore.findDomain(mangaId: 7000)
+		let preservedHistory = try await historyStore.find(mangaId: 7000)
+		XCTAssertNotNil(preservedManga)
+		XCTAssertEqual(preservedHistory?.chapterId, 7001)
 	}
 
 	func testE2EEPUBMultiChapterTOCNavigationProgressRestoreAndInvalidRejection() async throws {
@@ -321,8 +323,8 @@ final class Phase8_1E2EValidationTests: XCTestCase {
 			appSettings: container.settings
 		)
 		await vm1.start()
-		XCTAssertEqual(vm1.tocEntries.count, 2)
-		await vm1.selectChapter(at: 1)
+		XCTAssertEqual(vm1.toc.count, 2)
+		await vm1.navigateToTOCEntry(vm1.toc[1])
 		XCTAssertEqual(vm1.currentChapterIndex, 1)
 
 		vm1.onScrollChanged(characterOffset: 15, totalCharacters: 40, scrollFraction: 0.375)
@@ -369,15 +371,13 @@ final class Phase8_1E2EValidationTests: XCTestCase {
 			HistoryRecord(mangaId: 9000, createdAt: 10, updatedAt: 20, chapterId: 9001, page: 3, scroll: 0, percent: 0.75, chapters: 1)
 		)
 
+		let backupServiceA = try XCTUnwrap(containerA.backupService as? KotatsuBackupService)
+		let backupServiceB = try XCTUnwrap(containerB.backupService as? KotatsuBackupService)
+
 		let backupURL = tempRoot.appendingPathComponent("e2e.bk.zip")
-		_ = try await containerA.backupService.exportBackup(to: backupURL)
+		try await backupServiceA.exportBackup(to: backupURL)
 
-		let suiteB = "test.e2e.bakB.\(UUID().uuidString)"
-		let defaultsB = UserDefaults(suiteName: suiteB)!
-		defer { defaultsB.removePersistentDomain(forName: suiteB) }
-		let containerB = try AppContainer(userDefaults: defaultsB, inMemoryDatabase: true)
-
-		_ = try await containerB.backupService.restoreBackup(from: backupURL)
+		_ = try await backupServiceB.restoreBackup(from: backupURL)
 		let restoredManga = try await containerB.mangaStore.findDomain(mangaId: 9000)
 		let restoredHistory = try await containerB.historyStore.find(mangaId: 9000)
 		let restoredLib = try await containerB.favouritesStore.fetchLibraryEntries(categoryId: nil)
@@ -389,11 +389,12 @@ final class Phase8_1E2EValidationTests: XCTestCase {
 		let corruptURL = tempRoot.appendingPathComponent("corrupt.bk.zip")
 		try Data("corrupt-archive".utf8).write(to: corruptURL)
 		do {
-			_ = try await containerB.backupService.restoreBackup(from: corruptURL)
+			_ = try await backupServiceB.restoreBackup(from: corruptURL)
 			XCTFail("Expected corrupt backup to throw")
 		} catch {
 			// Expected
 		}
-		XCTAssertEqual(try await containerB.mangaStore.findDomain(mangaId: 9000)?.title, "Backup E2E")
+		let stillThere = try await containerB.mangaStore.findDomain(mangaId: 9000)
+		XCTAssertEqual(stillThere?.title, "Backup E2E")
 	}
 }
