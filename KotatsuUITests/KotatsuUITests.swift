@@ -131,16 +131,21 @@ final class KotatsuUITests: XCTestCase {
 		XCTAssertTrue(startButton.waitForExistence(timeout: 8))
 		startButton.tap()
 
-		// Wait for Reader pages to load (bottom page indicator shows 1 / 3)
-		XCTAssertTrue(app.staticTexts["1 / 3"].waitForExistence(timeout: 10), "Reader should load 3 fixture pages and display 1 / 3")
+		// Wait for Reader pages to load (bottom page pill button displays "1 / 3")
+		let pagePill = app.buttons["reader.pagePill"]
+		XCTAssertTrue(pagePill.waitForExistence(timeout: 10), "Reader should load 3 fixture pages and display page pill")
+		XCTAssertEqual(pagePill.label, "1 / 3")
 
 		// Swipe left in LTR mode to advance to page 2
 		app.swipeLeft()
-		XCTAssertTrue(app.staticTexts["2 / 3"].waitForExistence(timeout: 5), "Swiping left should advance to page 2 / 3")
+		let page2Expectation = XCTNSPredicateExpectation(
+			predicate: NSPredicate(format: "label == %@", "2 / 3"),
+			object: pagePill
+		)
+		let page2Result = XCTWaiter.wait(for: [page2Expectation], timeout: 5)
+		XCTAssertEqual(page2Result, .completed, "Swiping left should advance page pill to 2 / 3")
 
 		// Tap the bottom page pill to toggle Reader toolbar & progress slider
-		let pagePill = app.buttons["reader.pagePill"]
-		XCTAssertTrue(pagePill.waitForExistence(timeout: 5), "Reader page pill should exist")
 		pagePill.tap()
 		let closeBtn = app.buttons["reader.closeButton"]
 		XCTAssertTrue(closeBtn.waitForExistence(timeout: 5), "Tapping page pill should reveal Reader toolbar and closeButton")
