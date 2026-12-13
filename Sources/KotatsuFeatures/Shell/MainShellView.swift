@@ -155,10 +155,12 @@ public struct MainShellView: View {
 				NetworkSettingsView(settings: container.settings, imageLoader: container.imageLoader)
 			case .storage:
 				StorageManagementView(
-					storageManager: container.offlineStorageManager,
-					downloadManager: container.downloadManager,
-					downloadStore: container.downloadStore,
-					imageLoader: container.imageLoader
+					viewModel: StorageManagementViewModel(
+						storageManager: container.offlineStorageManager,
+						downloadManager: container.downloadManager,
+						downloadStore: container.downloadStore,
+						imageLoader: container.imageLoader
+					)
 				)
 			case .security:
 				SecuritySettingsView(appState: appState, historyStore: container.historyStore)

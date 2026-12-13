@@ -287,29 +287,34 @@ public struct SourcesSettingsView: View {
 					.foregroundStyle(AppTheme.textSecondary)
 			} else {
 				ForEach(sources) { info in
-					Toggle(isOn: Binding(
-						get: { info.isEnabled },
-						set: { newValue in
-							Task {
-								try? await sourcesRepository.setEnabled(info.source.name, enabled: newValue)
-								await load()
-							}
-						}
-					)) {
-						VStack(alignment: .leading, spacing: 2) {
-							Text(info.source.title)
-								.font(AppTypography.bodyMedium)
-							Text("\(info.source.localeIdentifier.uppercased()) • \(info.source.contentType.rawValue.capitalized)")
-								.font(AppTypography.micro)
-								.foregroundStyle(AppTheme.textSecondary)
-						}
-					}
+					sourceRow(info)
 				}
 			}
 		}
 		.navigationTitle("Sources")
 		.task {
 			await load()
+		}
+	}
+
+	@ViewBuilder
+	private func sourceRow(_ info: MangaSourceInfo) -> some View {
+		Toggle(isOn: Binding(
+			get: { info.isEnabled },
+			set: { newValue in
+				Task {
+					try? await sourcesRepository.setEnabled(info.source.name, enabled: newValue)
+					await load()
+				}
+			}
+		)) {
+			VStack(alignment: .leading, spacing: 2) {
+				Text(info.source.title)
+					.font(AppTypography.bodyMedium)
+				Text("\(info.source.localeIdentifier.uppercased()) • \(info.source.contentType.rawValue.capitalized)")
+					.font(AppTypography.micro)
+					.foregroundStyle(AppTheme.textSecondary)
+			}
 		}
 	}
 
@@ -385,12 +390,16 @@ public struct BackupSettingsView: View {
 
 	@MainActor
 	private func exportBackup() async {
+		guard let service = backupService as? KotatsuBackupService else {
+			statusMessage = "Backup service is unavailable."
+			return
+		}
 		isBusy = true
 		statusMessage = nil
 		do {
 			let outURL = FileManager.default.temporaryDirectory
 				.appendingPathComponent("kotatsu-backup-\(Int(Date().timeIntervalSince1970)).bk.zip")
-			try await backupService.exportBackup(to: outURL, progress: nil)
+			try await service.exportBackup(to: outURL, progress: nil)
 			exportedURL = outURL
 			statusMessage = "Backup created: \(outURL.lastPathComponent)"
 		} catch {
@@ -401,6 +410,10 @@ public struct BackupSettingsView: View {
 
 	@MainActor
 	private func restoreBackup(from url: URL) async {
+		guard let service = backupService as? KotatsuBackupService else {
+			statusMessage = "Backup service is unavailable."
+			return
+		}
 		isBusy = true
 		statusMessage = nil
 		let accessed = url.startAccessingSecurityScopedResource()
@@ -408,7 +421,7 @@ public struct BackupSettingsView: View {
 			if accessed { url.stopAccessingSecurityScopedResource() }
 		}
 		do {
-			try await backupService.restoreBackup(from: url, progress: nil)
+			try await service.restoreBackup(from: url, progress: nil)
 			statusMessage = "Backup restored successfully."
 		} catch {
 			statusMessage = "Restore failed: \(error.localizedDescription)"
@@ -480,7 +493,7 @@ public struct SecuritySettingsView: View {
 
 	public var body: some View {
 		Form {
-			Section("Privacy") {
+			Section {
 				Toggle(
 					"Incognito Mode",
 					isOn: Binding(
@@ -492,6 +505,8 @@ public struct SecuritySettingsView: View {
 						}
 					)
 				)
+			} header: {
+				Text("Privacy")
 			} footer: {
 				Text("When enabled, reading progress and history are not recorded.")
 			}

@@ -72,7 +72,7 @@ public struct HomeView: View {
 							VStack(alignment: .leading, spacing: AppSpacing.sm) {
 								HStack {
 									Text("Continue Reading")
-										.font(AppTypography.titleMedium)
+										.font(AppTypography.sectionTitle)
 										.foregroundStyle(AppTheme.textPrimary)
 									Spacer()
 									Button("See All") {
@@ -123,7 +123,7 @@ public struct HomeView: View {
 							VStack(alignment: .leading, spacing: AppSpacing.sm) {
 								HStack {
 									Text("From Your Library")
-										.font(AppTypography.titleMedium)
+										.font(AppTypography.sectionTitle)
 										.foregroundStyle(AppTheme.textPrimary)
 									Spacer()
 									Button("Open Library") {
