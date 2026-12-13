@@ -311,7 +311,7 @@ public struct SourcesSettingsView: View {
 			VStack(alignment: .leading, spacing: 2) {
 				Text(info.source.title)
 					.font(AppTypography.bodyMedium)
-				Text("\(info.source.localeIdentifier.uppercased()) • \(info.source.contentType.rawValue.capitalized)")
+				Text("\((info.source.localeIdentifier ?? "multi").uppercased()) • \(info.source.contentType.rawValue.capitalized)")
 					.font(AppTypography.micro)
 					.foregroundStyle(AppTheme.textSecondary)
 			}
