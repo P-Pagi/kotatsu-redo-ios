@@ -92,7 +92,7 @@ public struct ReaderToolbar: View {
 					Button(action: onToggleScribble) {
 						Image(systemName: isScribbleMode ? "eraser.fill" : "eraser")
 							.font(.system(size: 16, weight: .medium))
-							.foregroundStyle(isScribbleMode ? AppTheme.accent : AppTheme.textPrimary)
+							.foregroundStyle(isScribbleMode ? AppTheme.accentInk : AppTheme.textPrimary)
 							.frame(width: 34, height: 34)
 					}
 					.buttonStyle(.plain)
@@ -677,7 +677,7 @@ public struct ScribbleControlBar: View {
 						manager.toggleHidePage(for: pageKey)
 					} label: {
 						Image(systemName: pageState.isPageHidden ? "eye.slash.fill" : "eye.slash")
-							.foregroundStyle(pageState.isPageHidden ? AppTheme.accent : AppTheme.textPrimary)
+							.foregroundStyle(pageState.isPageHidden ? AppTheme.accentInk : AppTheme.textPrimary)
 							.frame(width: 30, height: 30)
 					}
 
