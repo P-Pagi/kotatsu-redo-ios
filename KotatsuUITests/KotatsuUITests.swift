@@ -119,22 +119,24 @@ final class KotatsuUITests: XCTestCase {
 		XCTAssertTrue(startButton.waitForExistence(timeout: 8))
 		startButton.tap()
 
-		let counter = app.staticTexts["reader.pageCounter"]
-		XCTAssertTrue(counter.waitForExistence(timeout: 8), "Reader page counter should appear")
-		XCTAssertEqual(counter.label, "1 / 3")
+		// Wait for Reader pages to load (bottom page indicator shows 1 / 3)
+		XCTAssertTrue(app.staticTexts["1 / 3"].waitForExistence(timeout: 10), "Reader should load 3 fixture pages and display 1 / 3")
 
 		// Swipe left in LTR mode to advance to page 2
 		app.swipeLeft()
 		XCTAssertTrue(app.staticTexts["2 / 3"].waitForExistence(timeout: 5), "Swiping left should advance to page 2 / 3")
 
-		// Switch to next chapter via toolbar button
+		// Tap center tap-zone to toggle Reader toolbar & progress slider
+		app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 		let nextChapterBtn = app.buttons["reader.nextChapterButton"]
-		XCTAssertTrue(nextChapterBtn.waitForExistence(timeout: 5))
+		XCTAssertTrue(nextChapterBtn.waitForExistence(timeout: 5), "Center tap should reveal Reader toolbar and nextChapterButton")
 		nextChapterBtn.tap()
 		XCTAssertTrue(app.staticTexts["Chapter 2: Rising"].waitForExistence(timeout: 5), "Should switch to Chapter 2")
 
 		// Close Reader and verify progress is saved (Continue Reading appears on details)
-		app.buttons["reader.closeButton"].tap()
+		let closeBtn = app.buttons["reader.closeButton"]
+		XCTAssertTrue(closeBtn.waitForExistence(timeout: 5))
+		closeBtn.tap()
 		XCTAssertTrue(app.buttons["Continue Reading"].waitForExistence(timeout: 8), "Closing Reader should flush progress so Continue Reading appears")
 	}
 }
