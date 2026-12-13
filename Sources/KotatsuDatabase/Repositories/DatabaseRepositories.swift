@@ -198,7 +198,7 @@ public actor GRDBHistoryStore: HistoryStoreProtocol {
 }
 
 public actor GRDBBookmarksStore: BookmarksStoreProtocol {
-	private let database: MangaDatabase
+	let database: MangaDatabase
 
 	public init(database: MangaDatabase) {
 		self.database = database
