@@ -43,8 +43,29 @@ final class Phase8_6WebtoonReaderTests: XCTestCase {
 		}
 	}
 
-	private func makePNG(width: Int, height: Int, name: String) throws -> URL {
-		let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height))
+	private struct StubPageHTTPClient: HTTPClientProtocol {
+		let responses: [String: Data]
+
+		func execute(_ descriptor: HTTPRequestDescriptor) async throws -> HTTPResponse {
+			guard let data = responses[descriptor.url.absoluteString] else {
+				throw AppError.notFound(url: descriptor.url.absoluteString)
+			}
+			return HTTPResponse(statusCode: 200, finalURL: descriptor.url, headers: ["Content-Type": "image/png"], data: data)
+		}
+
+		func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+			guard let url = request.url, let data = responses[url.absoluteString] else {
+				throw AppError.notFound(url: request.url?.absoluteString ?? "")
+			}
+			let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "image/png"])!
+			return (data, resp)
+		}
+	}
+
+	private func makePNGData(width: Int, height: Int) throws -> Data {
+		let format = UIGraphicsImageRendererFormat()
+		format.scale = 1.0
+		let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
 		let img = renderer.image { ctx in
 			UIColor.systemBlue.setFill()
 			ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
@@ -52,6 +73,11 @@ final class Phase8_6WebtoonReaderTests: XCTestCase {
 		guard let data = img.pngData() else {
 			throw AppError.storage(message: "Failed to encode PNG")
 		}
+		return data
+	}
+
+	private func makePNG(width: Int, height: Int, name: String) throws -> URL {
+		let data = try makePNGData(width: width, height: height)
 		let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString).png")
 		try data.write(to: url, options: .atomic)
 		return url
@@ -80,24 +106,24 @@ final class Phase8_6WebtoonReaderTests: XCTestCase {
 		settings.isReaderModeAutoDetectEnabled = true
 
 		// Mixed pages: short portrait (200x260), tall strip (200x1000), landscape (400x220)
-		let shortPortrait = try makePNG(width: 200, height: 260, name: "short-portrait")
-		let tallStrip = try makePNG(width: 200, height: 1000, name: "tall-strip")
-		let landscape = try makePNG(width: 400, height: 220, name: "landscape")
-		defer {
-			try? FileManager.default.removeItem(at: shortPortrait)
-			try? FileManager.default.removeItem(at: tallStrip)
-			try? FileManager.default.removeItem(at: landscape)
-		}
+		let p0URL = URL(string: "https://example.invalid/short-portrait.png")!
+		let p1URL = URL(string: "https://example.invalid/tall-strip.png")!
+		let p2URL = URL(string: "https://example.invalid/landscape.png")!
+		let stubHTTP = StubPageHTTPClient(responses: [
+			p0URL.absoluteString: try makePNGData(width: 200, height: 260),
+			p1URL.absoluteString: try makePNGData(width: 200, height: 1000),
+			p2URL.absoluteString: try makePNGData(width: 400, height: 220),
+		])
 
-		let parser = MultiAspectFixtureParser(pageURLs: [shortPortrait, tallStrip, landscape])
+		let parser = MultiAspectFixtureParser(pageURLs: [p0URL, p1URL, p2URL])
 		let registry = ParserRegistryActor(initialParsers: [parser])
 		let factory = MangaRepositoryFactory(
 			parserRegistry: registry,
-			httpClient: URLSessionHTTPClient(),
+			httpClient: stubHTTP,
 			probeRecorder: SourceProbeRecorder(store: GRDBCommunityStatsStore(database: commDB))
 		)
 		let pageRepo = ReaderPageRepository(repositoryFactory: factory)
-		let loader = ImageLoaderActor(httpClient: URLSessionHTTPClient())
+		let loader = ImageLoaderActor(httpClient: stubHTTP)
 		let preloader = PagePreloader(pageRepository: pageRepo, imageLoader: loader)
 
 		// 1. Metadata auto-detection via "Manhwa" tag
