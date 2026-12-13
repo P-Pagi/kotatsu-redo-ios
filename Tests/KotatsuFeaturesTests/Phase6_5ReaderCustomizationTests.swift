@@ -164,7 +164,21 @@ final class Phase6_5ReaderCustomizationTests: XCTestCase {
 			cfSepia: true,
 			cfInvert: true,
 			scribbleBrushSize: 0.09,
-			scribbleColorMode: EraseMaskColorMode.white.rawValue
+			scribbleColorMode: EraseMaskColorMode.white.rawValue,
+			novelFontFamily: NovelFontFamily.sansSerif.rawValue,
+			novelFontSize: 21.0,
+			novelLineSpacing: 1.6,
+			novelParagraphSpacing: 16.0,
+			novelTextAlignment: NovelTextAlignment.justified.rawValue,
+			novelHorizontalMargin: 28.0,
+			novelTheme: NovelTheme.sepia.rawValue,
+			ttsVoiceIdentifier: "com.apple.voice.compact.en-US.Samantha",
+			ttsLanguageCode: "en-US",
+			ttsSpeakingRate: 0.55,
+			ttsPitchMultiplier: 1.1,
+			ttsAutoNextChapter: false,
+			ttsAutoScroll: false,
+			ttsSentenceHighlighting: false
 		)
 
 		let fullResolved = ReaderPreferenceResolver.resolve(global: global, overrides: overrides)

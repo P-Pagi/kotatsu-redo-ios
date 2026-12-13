@@ -5,7 +5,17 @@ import XCTest
 @testable import KotatsuNetwork
 @testable import KotatsuParsers
 
+private struct MockPublicDNSResolver: DNSResolving {
+	func resolveAddresses(for hostname: String) async throws -> [ResolvedIPAddress] {
+		let data = Data([93, 184, 216, 34]) // 93.184.216.34 (example.com public IP)
+		return [.ipv4(data)]
+	}
+}
+
 final class KotatsuParsersTests: XCTestCase {
+	private func makeTestSecurityValidator() -> ParserURLSecurityValidator {
+		ParserURLSecurityValidator(dnsResolver: MockPublicDNSResolver())
+	}
 	private let sampleScript = """
 	function getList(domain, offset, order, query) {
 		return Kotatsu.request("https://" + domain + "/search?q=" + encodeURIComponent(query), "getListParse");
@@ -158,7 +168,7 @@ final class KotatsuParsersTests: XCTestCase {
 			HTTPResponse(statusCode: 200, finalURL: req.url, headers: [:], data: Data(pagesHTML.utf8))
 		}
 
-		let context = MangaLoaderContextImpl(httpClient: stubHTTP)
+		let context = MangaLoaderContextImpl(httpClient: stubHTTP, securityValidator: makeTestSecurityValidator())
 		let entry = ParserManifestEntry(
 			id: "fixture",
 			name: "FIXTURE",
@@ -214,12 +224,14 @@ final class KotatsuParsersTests: XCTestCase {
 			try await Task.sleep(nanoseconds: 2_000_000_000)
 			return HTTPResponse(statusCode: 200, finalURL: req.url, headers: [:], data: Data())
 		}
-		let context = MangaLoaderContextImpl(httpClient: stubHTTP)
+		let context = MangaLoaderContextImpl(httpClient: stubHTTP, securityValidator: makeTestSecurityValidator())
 
 		// Non-HTTP(S) scheme must be blocked
 		do {
 			_ = try await context.httpGet(url: URL(string: "file:///etc/passwd")!, sourceName: "SEC")
 			XCTFail("Expected file:// scheme to be blocked")
+		} catch let error as URLSecurityError {
+			XCTAssertEqual(error, .unsupportedScheme)
 		} catch let error as AppError {
 			if case .parser = error { } else { XCTFail("Unexpected error: \(error)") }
 		}
@@ -277,7 +289,7 @@ final class KotatsuParsersTests: XCTestCase {
 			}
 			return HTTPResponse(statusCode: 200, finalURL: req.url, headers: [:], data: Data())
 		}
-		let switcher = MirrorSwitcher()
+		let switcher = MirrorSwitcher(securityValidator: makeTestSecurityValidator())
 		let source = AnyMangaSource(name: "MIRROR_TEST")
 		let switched = await switcher.trySwitchMirror(
 			for: source,

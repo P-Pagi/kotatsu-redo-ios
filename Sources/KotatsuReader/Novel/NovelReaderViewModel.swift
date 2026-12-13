@@ -270,20 +270,27 @@ public final class NovelReaderViewModel {
 		}
 	}
 
+	private var pendingSaveTask: Task<Void, Never>?
+
 	public func onScrollChanged(characterOffset: Int, totalCharacters: Int, scrollFraction: Double) {
 		self.currentCharacterOffset = max(0, characterOffset)
 		self.currentScrollFraction = min(1.0, max(0.0, scrollFraction))
 		guard let manga else { return }
 		let totalChars = max(1, totalCharacters)
-		Task {
+		let chapterIdx = currentChapterIndex
+		let totalChapters = max(1, spineItems.count)
+		let scroll = Float(currentScrollFraction)
+		let previousTask = pendingSaveTask
+		pendingSaveTask = Task {
+			await previousTask?.value
 			await progressManager.scheduleSave(
 				manga: manga,
-				chapterId: Int64(currentChapterIndex),
+				chapterId: Int64(chapterIdx),
 				page: max(0, characterOffset),
 				totalPages: totalChars,
-				chapterIndex: currentChapterIndex,
-				totalChapters: max(1, spineItems.count),
-				scroll: Float(currentScrollFraction)
+				chapterIndex: chapterIdx,
+				totalChapters: totalChapters,
+				scroll: scroll
 			)
 		}
 	}
@@ -443,6 +450,8 @@ public final class NovelReaderViewModel {
 
 	public func closeReader() async {
 		speechEngine.stop()
+		await pendingSaveTask?.value
+		pendingSaveTask = nil
 		if let manga {
 			await progressManager.flush(manga: manga)
 		}

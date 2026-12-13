@@ -316,10 +316,16 @@ public final class ParserURLSecurityValidator: Sendable {
 		if host.hasPrefix("0x") || CharacterSet.decimalDigits.isSuperset(of: CharacterSet(charactersIn: host)) {
 			return true
 		}
-		// Dotted octal/hex segments (e.g. 0177.0.0.1)
-		let parts = host.split(separator: ".")
-		if parts.count >= 2 && parts.allSatisfy({ $0.hasPrefix("0x") || ($0.count > 1 && $0.hasPrefix("0")) }) {
-			return true
+		// Dotted numeric/hex/octal segments (e.g. 0177.0.0.1, 0x7f.0.0.1, 127.1)
+		let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+		let hexNumericSet = CharacterSet(charactersIn: "0123456789abcdefx")
+		if parts.count >= 2 && parts.allSatisfy({ !$0.isEmpty && CharacterSet(charactersIn: String($0)).isSubset(of: hexNumericSet) }) {
+			if parts.count != 4 {
+				return true
+			}
+			if parts.contains(where: { $0.hasPrefix("0x") || ($0.count > 1 && $0.hasPrefix("0")) }) {
+				return true
+			}
 		}
 		return false
 	}

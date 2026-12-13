@@ -80,6 +80,10 @@ final class Phase4ReaderTests: XCTestCase {
 
 	func testReaderModeAutoDetectAndPerMangaOverride() async throws {
 		let db = try MangaDatabase(storageMode: .inMemory(name: "p4-prefs-\(UUID().uuidString)"))
+		let mangaStore = GRDBMangaStore(database: db)
+		try await mangaStore.upsertMangaWithTags(
+			Manga(id: 1, title: "Seed Manga", url: "/m/1", publicUrl: "https://example.com/m/1", sourceName: "TEST")
+		)
 		let prefsStore = GRDBMangaPrefsStore(database: db)
 		let settings = AppSettings(userDefaults: UserDefaults(suiteName: "p4.prefs.\(UUID().uuidString)")!)
 

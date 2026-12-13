@@ -34,13 +34,18 @@ public enum EPUBContentParser {
 			blocks.append(block)
 		}
 
+		func addAnchor(_ anchor: String) {
+			if anchorIndices[anchor] == nil {
+				anchorIndices[anchor] = blocks.count
+			}
+		}
+
 		for element in body.children().array() {
 			extractBlocks(
 				from: element,
 				chapterPath: chapterPath,
 				appendBlock: appendBlock,
-				anchorIndices: &anchorIndices,
-				nextIndex: { blocks.count }
+				addAnchor: addAnchor
 			)
 		}
 
@@ -94,15 +99,14 @@ public enum EPUBContentParser {
 		from element: Element,
 		chapterPath: String,
 		appendBlock: (TextBlock) -> Void,
-		anchorIndices: inout [String: Int],
-		nextIndex: () -> Int
+		addAnchor: (String) -> Void
 	) {
 		let tag = element.tagName().lowercased()
 		let anchorId = ((try? element.attr("id")) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 		let resolvedAnchor = anchorId.isEmpty ? nil : anchorId
 
-		if let resolvedAnchor, anchorIndices[resolvedAnchor] == nil {
-			anchorIndices[resolvedAnchor] = nextIndex()
+		if let resolvedAnchor {
+			addAnchor(resolvedAnchor)
 		}
 
 		switch tag {
@@ -156,8 +160,7 @@ public enum EPUBContentParser {
 						from: child,
 						chapterPath: chapterPath,
 						appendBlock: appendBlock,
-						anchorIndices: &anchorIndices,
-						nextIndex: nextIndex
+						addAnchor: addAnchor
 					)
 				}
 			}

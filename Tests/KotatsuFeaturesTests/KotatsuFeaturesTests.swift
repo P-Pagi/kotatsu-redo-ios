@@ -12,7 +12,7 @@ final class KotatsuFeaturesTests: XCTestCase {
 		let container = try AppContainer(userDefaults: defaults, inMemoryDatabase: true)
 		XCTAssertEqual(container.appState.preferredColorScheme, .light)
 		XCTAssertEqual(container.router.selectedTab, .home)
-		XCTAssertEqual(container.backupService.supportedSectionCount(), 17)
+		XCTAssertEqual(container.backupService.supportedSectionCount(), 22)
 	}
 
 	func testRouterNavigationAndDeepLinkState() {
