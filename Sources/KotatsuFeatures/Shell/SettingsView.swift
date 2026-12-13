@@ -4,6 +4,8 @@ import KotatsuCore
 public struct SettingsView: View {
 	@Bindable private var appState: AppState
 	private let router: AppRouter
+	@State private var showDiagnosticsSheet = false
+	@State private var diagnosticsText = ""
 
 	public init(appState: AppState, router: AppRouter) {
 		self.appState = appState
@@ -41,11 +43,70 @@ public struct SettingsView: View {
 						.buttonStyle(.plain)
 						.accessibilityIdentifier("settings.section.\(section.rawValue.lowercased())")
 					}
+
+					VStack(alignment: .leading, spacing: AppSpacing.xs) {
+						Text("Diagnostics")
+							.font(AppTypography.caption)
+							.foregroundStyle(AppTheme.textSecondary)
+							.padding(.top, AppSpacing.sm)
+
+						HStack(spacing: AppSpacing.sm) {
+							Button {
+								diagnosticsText = DiagnosticLogStore.shared.readAll()
+								showDiagnosticsSheet = true
+							} label: {
+								Label("View Logs", systemImage: "doc.text.magnifyingglass")
+									.font(AppTypography.bodyMedium)
+									.frame(maxWidth: .infinity)
+									.padding(.vertical, 12)
+									.background(AppTheme.backgroundSecondary)
+									.foregroundStyle(AppTheme.textPrimary)
+									.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall))
+							}
+							.buttonStyle(.plain)
+							.accessibilityIdentifier("settings.diagnostics.view")
+
+							ShareLink(item: DiagnosticLogStore.shared.exportFileURL()) {
+								Label("Export Logs", systemImage: "square.and.arrow.up")
+									.font(AppTypography.bodyMedium)
+									.frame(maxWidth: .infinity)
+									.padding(.vertical, 12)
+									.background(AppTheme.backgroundSecondary)
+									.foregroundStyle(AppTheme.textPrimary)
+									.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall))
+							}
+							.accessibilityIdentifier("settings.diagnostics.export")
+						}
+					}
 				}
 				.padding(AppSpacing.md)
 			}
 		}
 		.background(AppTheme.backgroundPrimary)
+		.sheet(isPresented: $showDiagnosticsSheet) {
+			NavigationStack {
+				ScrollView {
+					Text(diagnosticsText.isEmpty ? "No diagnostic logs recorded yet." : diagnosticsText)
+						.font(.system(.caption, design: .monospaced))
+						.foregroundStyle(AppTheme.textPrimary)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.padding(AppSpacing.md)
+						.textSelection(.enabled)
+				}
+				.navigationTitle("Diagnostic Logs")
+				.toolbar {
+					ToolbarItem(placement: .topBarLeading) {
+						Button("Clear", role: .destructive) {
+							DiagnosticLogStore.shared.clear()
+							diagnosticsText = ""
+						}
+					}
+					ToolbarItem(placement: .topBarTrailing) {
+						Button("Done") { showDiagnosticsSheet = false }
+					}
+				}
+			}
+		}
 	}
 }
 

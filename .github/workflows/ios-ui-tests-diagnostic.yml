@@ -1,0 +1,76 @@
+name: iOS UI Tests Diagnostic (Manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ui-tests-diagnostic:
+    name: Run KotatsuUITests on iOS Simulator (Diagnostic)
+    runs-on: macos-15
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Xcode 16.4
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.4'
+
+      - name: Install XcodeGen & Resolve Packages
+        run: |
+          mkdir -p build_logs
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          swift package resolve 2>&1 | tee build_logs/spm_resolve.log
+
+      - name: Select Eligible iOS Simulator Destination
+        run: |
+          set -o pipefail
+          xcodebuild -showdestinations -scheme Kotatsu-Package 2>&1 | tee build_logs/destinations.log
+          SIM_ID=$(/usr/bin/python3 -c '
+          import re, sys
+          text = open("build_logs/destinations.log").read()
+          avail = text.split("Ineligible destinations")[0]
+          for line in avail.splitlines():
+              if "platform:iOS Simulator" in line and "iPhone" in line and "placeholder" not in line:
+                  m = re.search(r"id:([0-9A-Fa-f-]+)", line)
+                  if m:
+                      print(m.group(1))
+                      sys.exit(0)
+          ')
+          if [[ -z "$SIM_ID" ]]; then
+            exit 1
+          fi
+          echo "SIM_DEST=platform=iOS Simulator,id=$SIM_ID" >> "$GITHUB_ENV"
+
+      - name: Generate Xcode Project & Run KotatsuUITests
+        run: |
+          set -o pipefail
+          xcodegen generate 2>&1 | tee build_logs/xcodegen.log
+          rm -rf build_logs/KotatsuUITests.xcresult
+          xcodebuild \
+            -project Kotatsu.xcodeproj \
+            -scheme KotatsuApp \
+            -configuration Debug \
+            -destination "$SIM_DEST" \
+            -only-testing:KotatsuUITests \
+            -maximum-test-execution-time-allowance 120 \
+            -resultBundlePath build_logs/KotatsuUITests.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            test 2>&1 | tee build_logs/xcode_uitest.log
+
+      - name: Upload UI Test Logs & XCResult
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ui-tests-diagnostic-logs
+          path: build_logs/
+          retention-days: 14
+
+      - name: Cleanup iOS Simulators
+        if: always()
+        run: |
+          xcrun simctl shutdown all || true
