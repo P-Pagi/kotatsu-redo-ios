@@ -68,3 +68,7 @@ schemes:
       config: Debug
     archive:
       config: Release
+  KotatsuWidgets:
+    build:
+      targets:
+        KotatsuWidgets: all

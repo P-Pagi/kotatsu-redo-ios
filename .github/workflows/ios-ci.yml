@@ -100,7 +100,7 @@ jobs:
           set -o pipefail
           xcodebuild \
             -project Kotatsu.xcodeproj \
-            -target KotatsuWidgets \
+            -scheme KotatsuWidgets \
             -configuration Debug \
             -destination "$SIM_DEST" \
             CODE_SIGNING_ALLOWED=NO \
