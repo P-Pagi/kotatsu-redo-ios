@@ -158,7 +158,7 @@ public actor GRDBBackupDatabaseStore {
 				}
 			}
 			if let categories {
-				for cat in categories {
+				for var cat in categories {
 					try cat.save(db)
 				}
 			}
@@ -183,7 +183,7 @@ public actor GRDBBackupDatabaseStore {
 				}
 			}
 			if let sourcePresets {
-				for p in sourcePresets {
+				for var p in sourcePresets {
 					try p.save(db)
 				}
 			}
