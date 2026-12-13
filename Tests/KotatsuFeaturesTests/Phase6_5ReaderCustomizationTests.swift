@@ -165,7 +165,7 @@ final class Phase6_5ReaderCustomizationTests: XCTestCase {
 			cfInvert: true,
 			scribbleBrushSize: 0.09,
 			scribbleColorMode: EraseMaskColorMode.white.rawValue,
-			novelFontFamily: NovelFontFamily.sansSerif.rawValue,
+			novelFontFamily: NovelFontFamily.system.rawValue,
 			novelFontSize: 21.0,
 			novelLineSpacing: 1.6,
 			novelParagraphSpacing: 16.0,
