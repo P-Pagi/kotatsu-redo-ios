@@ -94,20 +94,20 @@ struct KotatsuApp: App {
 }
 
 private final class FixtureLocalParser: MangaParserProtocol, @unchecked Sendable {
-	let source = MangaSource(
+	let source = AnyMangaSource(
 		name: "FIXTURE_LOCAL",
 		title: "Fixture Local",
-		locale: "en",
+		localeIdentifier: "en",
 		contentType: .manga,
-		domains: ["example.invalid"],
-		isBroken: false
+		isNsfw: false
 	)
+	let domains = ["example.invalid"]
+	let sortOrders: Set<KotatsuCore.SortOrder> = [.popularity]
 	let filterCapabilities = MangaListFilterCapabilities()
-	let availableSortOrders: [SortOrder] = [.popularity]
 
 	private static let onePixelPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aW1sAAAAASUVORK5CYII=")!
 
-	func getList(offset: Int, order: SortOrder, filter: MangaListFilter?) async throws -> [Manga] { [] }
+	func getList(offset: Int, order: KotatsuCore.SortOrder, filter: MangaListFilter?) async throws -> [Manga] { [] }
 
 	func getDetails(manga: Manga) async throws -> Manga { manga }
 
