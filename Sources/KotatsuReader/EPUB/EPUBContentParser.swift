@@ -211,9 +211,12 @@ public enum EPUBContentParser {
 				case "code", "pre":
 					nextStyle.isCode = true
 				case "a":
-					if let href = try? el.attr("href"),
-					   let resolved = try? EPUBResourceResolver.resolve(href, relativeTo: chapterPath) {
-						nextStyle.linkHref = resolved.anchor.map { "\(resolved.path)#\($0)" } ?? resolved.path
+					if let rawHref = try? el.attr("href") {
+						let href = rawHref.trimmingCharacters(in: .whitespacesAndNewlines)
+						if !href.isEmpty,
+						   let resolved = try? EPUBResourceResolver.resolve(href, relativeTo: chapterPath) {
+							nextStyle.linkHref = resolved.anchor.map { "\(resolved.path)#\($0)" } ?? resolved.path
+						}
 					}
 				case "ruby":
 					let rtText = ((try? el.select("rt").text()) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

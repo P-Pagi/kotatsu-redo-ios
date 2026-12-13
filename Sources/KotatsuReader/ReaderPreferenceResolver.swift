@@ -208,6 +208,15 @@ public enum ReaderPreferenceResolver {
 			return globalVal
 		}
 
+		func pickOptional<T>(_ field: ReaderPreferenceField, _ overrideVal: T?, _ globalVal: T?) -> T? {
+			if let overrideVal {
+				sources[field] = .mangaOverride
+				return overrideVal
+			}
+			sources[field] = .global
+			return globalVal
+		}
+
 		let resolvedMode = pick(
 			.readerMode,
 			overrides?.readerMode.flatMap(ReaderMode.init(rawValue:)),
@@ -268,7 +277,7 @@ public enum ReaderPreferenceResolver {
 		)
 
 		let ttsPrefs = NovelTTSPreferences(
-			voiceIdentifier: pick(.ttsVoiceIdentifier, overrides?.ttsVoiceIdentifier, global.tts.voiceIdentifier),
+			voiceIdentifier: pickOptional(.ttsVoiceIdentifier, overrides?.ttsVoiceIdentifier, global.tts.voiceIdentifier),
 			languageCode: pick(.ttsLanguageCode, overrides?.ttsLanguageCode, global.tts.languageCode),
 			speakingRate: pick(.ttsSpeakingRate, overrides?.ttsSpeakingRate.map(Float.init), global.tts.speakingRate),
 			pitchMultiplier: pick(.ttsPitchMultiplier, overrides?.ttsPitchMultiplier.map(Float.init), global.tts.pitchMultiplier),
