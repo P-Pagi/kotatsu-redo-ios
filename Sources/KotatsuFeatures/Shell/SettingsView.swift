@@ -46,7 +46,6 @@ public struct SettingsView: View {
 			}
 		}
 		.background(AppTheme.backgroundPrimary)
-		.accessibilityIdentifier("settings.root")
 	}
 }
 

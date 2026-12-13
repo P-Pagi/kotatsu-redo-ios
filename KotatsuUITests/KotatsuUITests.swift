@@ -16,8 +16,8 @@ final class KotatsuUITests: XCTestCase {
 	func testAppLaunchesWithEmptyDatabaseAndShowsHomeScreen() {
 		let app = launchApp()
 
-		XCTAssertTrue(app.otherElements["home.root"].waitForExistence(timeout: 10), "Home root should appear on launch")
-		XCTAssertTrue(app.staticTexts["No Recent Updates"].waitForExistence(timeout: 5), "Empty state should render cleanly")
+		XCTAssertTrue(app.staticTexts["No Recent Updates"].waitForExistence(timeout: 10), "Home empty state should appear on launch")
+		XCTAssertTrue(app.buttons["home.searchButton"].exists)
 		XCTAssertTrue(app.buttons["tab.home"].exists)
 		XCTAssertTrue(app.buttons["tab.discover"].exists)
 		XCTAssertTrue(app.buttons["tab.library"].exists)
@@ -27,10 +27,10 @@ final class KotatsuUITests: XCTestCase {
 
 	func testTabNavigationSwitchesBetweenAllPrimaryTabsWithoutCrash() {
 		let app = launchApp()
-		XCTAssertTrue(app.otherElements["home.root"].waitForExistence(timeout: 10))
+		XCTAssertTrue(app.buttons["tab.discover"].waitForExistence(timeout: 10))
 
 		app.buttons["tab.discover"].tap()
-		XCTAssertTrue(app.otherElements["discover.root"].waitForExistence(timeout: 5), "Discover screen should appear")
+		XCTAssertTrue(app.staticTexts["Discover"].waitForExistence(timeout: 5), "Discover screen should appear")
 
 		app.buttons["tab.library"].tap()
 		XCTAssertTrue(app.staticTexts["Library"].waitForExistence(timeout: 5), "Library screen should appear")
@@ -39,10 +39,10 @@ final class KotatsuUITests: XCTestCase {
 		XCTAssertTrue(app.staticTexts["History"].waitForExistence(timeout: 5), "History screen should appear")
 
 		app.buttons["tab.settings"].tap()
-		XCTAssertTrue(app.otherElements["settings.root"].waitForExistence(timeout: 5), "Settings screen should appear")
+		XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 5), "Settings screen should appear")
 
 		app.buttons["tab.home"].tap()
-		XCTAssertTrue(app.otherElements["home.root"].waitForExistence(timeout: 5), "Home screen should reappear")
+		XCTAssertTrue(app.staticTexts["No Recent Updates"].waitForExistence(timeout: 5), "Home screen should reappear")
 	}
 
 	func testSearchInterfaceOpensFromHomeAndDiscover() {
@@ -74,7 +74,7 @@ final class KotatsuUITests: XCTestCase {
 		let firstSection = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings.section.")).firstMatch
 		XCTAssertTrue(firstSection.waitForExistence(timeout: 5))
 		firstSection.tap()
-		XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 5) || app.navigationBars.count > 0)
+		XCTAssertTrue(app.navigationBars.count > 0)
 	}
 
 	func testReaderFixtureErrorStateAndDismissal() {
@@ -82,13 +82,9 @@ final class KotatsuUITests: XCTestCase {
 
 		// Reader opens with missing/offline fixture manga and renders error state + close button cleanly
 		XCTAssertTrue(app.buttons["reader.closeButton"].waitForExistence(timeout: 10), "Reader close button should appear")
-		XCTAssertTrue(
-			app.otherElements["reader.errorState"].waitForExistence(timeout: 10)
-				|| app.staticTexts["Unable to Load"].waitForExistence(timeout: 10),
-			"Reader should present safe error state for missing offline fixture"
-		)
+		XCTAssertTrue(app.staticTexts["Unable to Load"].waitForExistence(timeout: 10), "Reader should present safe error state")
 
 		app.buttons["reader.closeButton"].tap()
-		XCTAssertTrue(app.otherElements["home.root"].waitForExistence(timeout: 5), "Dismissing reader should return to Home")
+		XCTAssertTrue(app.staticTexts["No Recent Updates"].waitForExistence(timeout: 5), "Dismissing reader should return to Home")
 	}
 }

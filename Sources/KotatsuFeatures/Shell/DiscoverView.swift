@@ -55,7 +55,6 @@ public struct DiscoverView: View {
 			contentBody
 		}
 		.background(AppTheme.backgroundPrimary)
-		.accessibilityIdentifier("discover.root")
 		.task {
 			if viewModel.sources.isEmpty {
 				await viewModel.loadSources()

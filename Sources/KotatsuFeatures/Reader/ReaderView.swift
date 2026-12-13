@@ -30,7 +30,6 @@ public struct ReaderView: View {
 							Task { await viewModel.start() }
 						}
 					}
-					.accessibilityIdentifier("reader.errorState")
 				} else if !viewModel.pages.isEmpty {
 					readerSurface(size: geometry.size)
 				}
@@ -59,7 +58,7 @@ public struct ReaderView: View {
 						)
 						Spacer()
 					}
-				} else if viewModel.isToolbarVisible {
+				} else if viewModel.isToolbarVisible || (viewModel.errorMessage != nil && viewModel.pages.isEmpty) {
 					VStack {
 						ReaderToolbar(
 							title: viewModel.manga?.title ?? "Reader",

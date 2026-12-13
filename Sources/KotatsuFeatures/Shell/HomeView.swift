@@ -27,9 +27,7 @@ public struct HomeView: View {
 				title: "No Recent Updates",
 				message: "Chapter updates and reading feeds will appear here once sources are configured in Phase 2."
 			)
-			.accessibilityIdentifier("home.emptyState")
 		}
 		.background(AppTheme.backgroundPrimary)
-		.accessibilityIdentifier("home.root")
 	}
 }
