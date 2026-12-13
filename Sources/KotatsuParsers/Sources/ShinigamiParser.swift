@@ -21,10 +21,11 @@ public final class ShinigamiParser: MangaParserProtocol, Sendable {
 		.rating,
 	]
 	public let filterCapabilities = MangaListFilterCapabilities(
+		isSearchSupported: true,
+		isSearchWithFiltersSupported: true,
 		isMultipleTagsSupported: true,
 		isTagsExclusionSupported: true,
-		isSearchSupported: true,
-		isSearchWithFiltersSupported: true
+		isAuthorSearchSupported: true
 	)
 
 	private let loaderContext: any MangaLoaderContextProtocol
