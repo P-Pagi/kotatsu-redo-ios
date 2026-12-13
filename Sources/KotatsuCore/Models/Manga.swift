@@ -78,6 +78,13 @@ public struct MangaChapter: Identifiable, Hashable, Codable, Sendable {
 		self.branch = branch
 		self.sourceName = sourceName
 	}
+
+	public var shortDisplayTitle: String {
+		if number.truncatingRemainder(dividingBy: 1) == 0 {
+			return "Chapter \(Int(number))"
+		}
+		return "Chapter \(number)"
+	}
 }
 
 public struct MangaPage: Identifiable, Hashable, Codable, Sendable {

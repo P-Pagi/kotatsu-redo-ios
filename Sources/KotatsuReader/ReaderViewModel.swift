@@ -112,6 +112,16 @@ public final class ReaderViewModel {
 		return idx + 1 < chapters.count
 	}
 
+	public var nextChapterLabel: String? {
+		guard let idx = currentChapterIndex, idx + 1 < chapters.count else { return nil }
+		return chapters[idx + 1].shortDisplayTitle
+	}
+
+	public var autoNextChapter: Bool {
+		get { appSettings.autoNextChapter }
+		set { appSettings.autoNextChapter = newValue }
+	}
+
 	public func start() async {
 		isLoading = true
 		errorMessage = nil
@@ -305,7 +315,7 @@ public final class ReaderViewModel {
 	public func nextPage() {
 		if currentSpreadIndex + 1 < spreads.count {
 			onSpreadChanged(to: currentSpreadIndex + 1)
-		} else if hasNextChapter {
+		} else if hasNextChapter, appSettings.autoNextChapter {
 			Task { await goToNextChapter() }
 		}
 	}

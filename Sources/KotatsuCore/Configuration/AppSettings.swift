@@ -96,6 +96,7 @@ public final class AppSettings: @unchecked Sendable {
 		static let ttsAutoNextChapter = "tts_auto_next_chapter"
 		static let ttsAutoScroll = "tts_auto_scroll"
 		static let ttsSentenceHighlighting = "tts_sentence_highlighting"
+		static let autoNextChapter = "reader_auto_next_chapter"
 	}
 
 	private let defaults: UserDefaults
@@ -318,6 +319,10 @@ public final class AppSettings: @unchecked Sendable {
 		didSet { defaults.set(ttsSentenceHighlighting, forKey: Keys.ttsSentenceHighlighting) }
 	}
 
+	public var autoNextChapter: Bool {
+		didSet { defaults.set(autoNextChapter, forKey: Keys.autoNextChapter) }
+	}
+
 	public init(userDefaults: UserDefaults = .standard) {
 		self.defaults = userDefaults
 
@@ -422,6 +427,7 @@ public final class AppSettings: @unchecked Sendable {
 		self.ttsAutoNextChapter = userDefaults.object(forKey: Keys.ttsAutoNextChapter) as? Bool ?? true
 		self.ttsAutoScroll = userDefaults.object(forKey: Keys.ttsAutoScroll) as? Bool ?? true
 		self.ttsSentenceHighlighting = userDefaults.object(forKey: Keys.ttsSentenceHighlighting) as? Bool ?? true
+		self.autoNextChapter = userDefaults.object(forKey: Keys.autoNextChapter) as? Bool ?? true
 	}
 
 	public func resetReaderDefaults() {
@@ -465,5 +471,6 @@ public final class AppSettings: @unchecked Sendable {
 		ttsAutoNextChapter = true
 		ttsAutoScroll = true
 		ttsSentenceHighlighting = true
+		autoNextChapter = true
 	}
 }

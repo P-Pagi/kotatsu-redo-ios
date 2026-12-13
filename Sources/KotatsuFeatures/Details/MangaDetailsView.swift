@@ -268,7 +268,7 @@ public struct MangaDetailsView: View {
 						} label: {
 							HStack {
 								VStack(alignment: .leading, spacing: 2) {
-									Text(item.chapter.title ?? "Chapter \(formatNumber(item.chapter.number))")
+									Text(item.chapter.shortDisplayTitle)
 										.font(AppTypography.bodyMedium)
 										.foregroundStyle(item.isRead ? AppTheme.textTertiary : AppTheme.textPrimary)
 										.lineLimit(1)

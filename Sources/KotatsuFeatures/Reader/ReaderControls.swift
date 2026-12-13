@@ -239,7 +239,7 @@ public struct ReaderChapterSelector: View {
 					dismiss()
 				} label: {
 					HStack {
-						Text(chapter.title ?? "Chapter \(Int(chapter.number))")
+						Text(chapter.shortDisplayTitle)
 							.font(AppTypography.bodyMedium)
 							.foregroundStyle(AppTheme.textPrimary)
 						Spacer()
@@ -310,6 +310,14 @@ public struct ReaderSettingsView: View {
 							)
 						)
 					}
+
+					Toggle(
+						"Auto-Next Chapter",
+						isOn: Binding(
+							get: { viewModel.autoNextChapter },
+							set: { viewModel.autoNextChapter = $0 }
+						)
+					)
 				}
 
 				Section("2. Page Display") {

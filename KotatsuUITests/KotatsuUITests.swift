@@ -112,8 +112,8 @@ final class KotatsuUITests: XCTestCase {
 		mangaButton.tap()
 		XCTAssertTrue(app.buttons["Start Reading"].waitForExistence(timeout: 8), "MangaDetailsView should display Start Reading button")
 		XCTAssertTrue(
-			app.buttons["Chapter 1: Awakening"].waitForExistence(timeout: 5)
-				|| app.staticTexts["Chapter 1: Awakening"].exists,
+			app.buttons["Chapter 1"].waitForExistence(timeout: 5)
+				|| app.staticTexts["Chapter 1"].exists,
 			"MangaDetailsView should display seeded chapter"
 		)
 	}
@@ -154,7 +154,7 @@ final class KotatsuUITests: XCTestCase {
 		let nextChapterBtn = app.buttons["reader.nextChapterButton"]
 		if nextChapterBtn.waitForExistence(timeout: 3) && nextChapterBtn.isEnabled {
 			nextChapterBtn.tap()
-			XCTAssertTrue(app.staticTexts["Chapter 2: Rising"].waitForExistence(timeout: 5), "Should switch to Chapter 2")
+			XCTAssertTrue(app.staticTexts["Chapter 2"].waitForExistence(timeout: 5), "Should switch to Chapter 2")
 		}
 
 		// Close Reader and verify progress is saved (Continue Reading appears on details)

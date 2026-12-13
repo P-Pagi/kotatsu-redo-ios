@@ -70,7 +70,7 @@ public struct ReaderView: View {
 					VStack {
 						ReaderToolbar(
 							title: viewModel.manga?.title ?? "Reader",
-							chapterTitle: viewModel.currentChapter?.title ?? "Chapter",
+							chapterTitle: viewModel.currentChapter?.shortDisplayTitle ?? "Chapter",
 							onClose: {
 								Task {
 									await viewModel.closeReader()
@@ -257,6 +257,20 @@ public struct ReaderView: View {
 						.onAppear {
 							viewModel.onPageChanged(to: page.index)
 						}
+					}
+
+					if viewModel.hasNextChapter {
+						VStack(spacing: AppSpacing.sm) {
+							AppButton(
+								"Continue to \(viewModel.nextChapterLabel ?? "Next Chapter")",
+								systemImage: "arrow.right.circle.fill",
+								variant: .primary
+							) {
+								Task { await viewModel.goToNextChapter() }
+							}
+						}
+						.padding(.horizontal, AppSpacing.md)
+						.padding(.vertical, AppSpacing.xl)
 					}
 				}
 				.scaleEffect(webtoonZoomScale, anchor: .center)
