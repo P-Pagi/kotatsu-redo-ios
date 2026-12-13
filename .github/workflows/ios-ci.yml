@@ -16,10 +16,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Xcode 16.2
+      - name: Setup Xcode 16.4
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '16.2'
+          xcode-version: '16.4'
 
       - name: Verify xcode-select, Install XcodeGen & Print Toolchain Versions
         run: |
@@ -36,30 +36,6 @@ jobs:
             xcodegen --version
           } | tee build_logs/toolchain.log
 
-      - name: Discover Available iOS Simulator
-        run: |
-          xcrun simctl list runtimes available > build_logs/runtimes.log
-          xcrun simctl list devices available > build_logs/simulators.log
-          SIM_ID=$(xcrun simctl list devices available -j | /usr/bin/python3 -c '
-          import json, sys
-          data = json.load(sys.stdin)
-          for runtime, devices in sorted(data.get("devices", {}).items(), reverse=True):
-              if "iOS" not in runtime:
-                  continue
-              for d in devices:
-                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
-                      print(d["udid"])
-                      sys.exit(0)
-          ')
-          if [[ -z "$SIM_ID" ]]; then
-            echo "No available iPhone simulator found"
-            cat build_logs/runtimes.log
-            cat build_logs/simulators.log
-            exit 1
-          fi
-          echo "SIM_DEST=platform=iOS Simulator,id=$SIM_ID" >> "$GITHUB_ENV"
-          echo "Selected Simulator UDID: $SIM_ID"
-
       - name: Lint Plists, Entitlements & Privacy Manifests
         run: |
           plutil -lint \
@@ -74,6 +50,29 @@ jobs:
         run: |
           set -o pipefail
           swift package resolve 2>&1 | tee build_logs/spm_resolve.log
+
+      - name: Select Eligible iOS Simulator Destination (xcodebuild -showdestinations)
+        run: |
+          set -o pipefail
+          xcodebuild -showdestinations -scheme Kotatsu-Package 2>&1 | tee build_logs/destinations.log
+          SIM_ID=$(/usr/bin/python3 -c '
+          import re, sys
+          text = open("build_logs/destinations.log").read()
+          avail = text.split("Ineligible destinations")[0]
+          for line in avail.splitlines():
+              if "platform:iOS Simulator" in line and "iPhone" in line and "placeholder" not in line:
+                  m = re.search(r"id:([0-9A-Fa-f-]+)", line)
+                  if m:
+                      print(m.group(1))
+                      sys.exit(0)
+          ')
+          if [[ -z "$SIM_ID" ]]; then
+            echo "No eligible iPhone iOS Simulator destination found for Kotatsu-Package"
+            cat build_logs/destinations.log
+            exit 1
+          fi
+          echo "SIM_DEST=platform=iOS Simulator,id=$SIM_ID" >> "$GITHUB_ENV"
+          echo "Selected Eligible Simulator Destination: platform=iOS Simulator,id=$SIM_ID"
 
       - name: Verify SwiftPM Scheme & Run Swift Package Tests (XCTest)
         run: |
