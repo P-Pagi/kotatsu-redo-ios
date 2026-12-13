@@ -119,7 +119,7 @@ public struct AppearanceSettingsView: View {
 
 	public var body: some View {
 		Form {
-			Section("Theme") {
+			Section {
 				Picker(
 					"Appearance",
 					selection: Binding(
@@ -133,6 +133,8 @@ public struct AppearanceSettingsView: View {
 				}
 				.pickerStyle(.segmented)
 				.accessibilityIdentifier("settings.appearance.themePicker")
+			} header: {
+				Text("Theme")
 			} footer: {
 				Text("Choose between System, Light, or Dark appearance across the app.")
 			}
