@@ -17,6 +17,7 @@ jobs:
   build-and-test:
     name: Resolve, Test SPM, Build KotatsuApp & KotatsuWidgets
     runs-on: macos-15
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -143,6 +144,7 @@ jobs:
             -configuration Debug \
             -destination "$SIM_DEST" \
             -only-testing:KotatsuUITests \
+            -maximum-test-execution-time-allowance 120 \
             -resultBundlePath build_logs/KotatsuUITests.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             test 2>&1 | tee build_logs/xcode_uitest.log
@@ -154,3 +156,8 @@ jobs:
           name: ios-ci-logs-and-results
           path: build_logs/
           retention-days: 14
+
+      - name: Cleanup iOS Simulators
+        if: always()
+        run: |
+          xcrun simctl shutdown all || true

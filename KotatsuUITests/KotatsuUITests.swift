@@ -4,12 +4,24 @@ import XCTest
 final class KotatsuUITests: XCTestCase {
 	override func setUpWithError() throws {
 		continueAfterFailure = false
+		executionTimeAllowance = 60
+	}
+
+	override func tearDownWithError() throws {
+		if testRun?.hasSucceeded == false {
+			let screenshot = XCUIScreen.main.screenshot()
+			let attachment = XCTAttachment(screenshot: screenshot)
+			attachment.name = "FailureScreenshot-\(name)"
+			attachment.lifetime = .keepAlways
+			add(attachment)
+		}
 	}
 
 	private func launchApp(extraArguments: [String] = []) -> XCUIApplication {
 		let app = XCUIApplication()
 		app.launchArguments = ["--uitesting"] + extraArguments
 		app.launch()
+		XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "App should launch to foreground within 15s")
 		return app
 	}
 
