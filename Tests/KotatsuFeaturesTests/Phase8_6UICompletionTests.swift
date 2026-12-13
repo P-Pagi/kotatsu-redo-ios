@@ -50,6 +50,7 @@ final class Phase8_6UICompletionTests: XCTestCase {
 		let settings = AppSettings(userDefaults: defaults)
 		let appState = AppState(settings: settings)
 
+		appState.setThemeMode(.system)
 		XCTAssertNil(appState.preferredColorScheme)
 		appState.setThemeMode(.dark)
 		XCTAssertEqual(appState.preferredColorScheme, .dark)
