@@ -67,6 +67,7 @@ public struct LibraryGridView: View {
 						}
 					}
 					.buttonStyle(.plain)
+					.accessibilityIdentifier("library.item.\(entry.manga.id)")
 					.contextMenu {
 						Button("Continue Reading", systemImage: "book.pages") {
 							onContinueReading(entry.manga.id)

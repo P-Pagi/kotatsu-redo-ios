@@ -87,4 +87,17 @@ final class KotatsuUITests: XCTestCase {
 		app.buttons["reader.closeButton"].tap()
 		XCTAssertTrue(app.staticTexts["No Recent Updates"].waitForExistence(timeout: 5), "Dismissing reader should return to Home")
 	}
+
+	func testSeededLibraryDisplaysMangaAndNavigatesToDetails() {
+		let app = launchApp(extraArguments: ["--uitesting-seed-fixture"])
+		XCTAssertTrue(app.buttons["tab.library"].waitForExistence(timeout: 10))
+
+		app.buttons["tab.library"].tap()
+		let mangaButton = app.buttons["library.item.888001"]
+		XCTAssertTrue(mangaButton.waitForExistence(timeout: 8), "Seeded fixture manga should appear in Library")
+		XCTAssertTrue(app.staticTexts["Fixture E2E Manga"].exists)
+
+		mangaButton.tap()
+		XCTAssertTrue(app.staticTexts["Chapter 1: Awakening"].waitForExistence(timeout: 8), "MangaDetailsView should display seeded chapter")
+	}
 }
