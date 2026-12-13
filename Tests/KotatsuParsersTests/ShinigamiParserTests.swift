@@ -423,9 +423,15 @@ final class ShinigamiParserTests: XCTestCase {
 		}
 		try await ParserURLSecurityValidator().validateURL(pageURL)
 
-		// 4. Full ReaderViewModel + MangaDatabase + ReadingProgressManager integration
-		let mangaDB = try MangaDatabase(storageMode: .inMemory(name: "shinigami-live-reader-\(UUID().uuidString)"))
-		let commDB = try CommunityDatabase(storageMode: .inMemory(name: "shinigami-live-comm-\(UUID().uuidString)"))
+		// 4. Full ReaderViewModel + on-disk MangaDatabase + ReadingProgressManager E2E
+		let dbDir = FileManager.default.temporaryDirectory.appendingPathComponent("shinigami-live-e2e-\(UUID().uuidString)", isDirectory: true)
+		try FileManager.default.createDirectory(at: dbDir, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: dbDir) }
+		let mangaDBURL = dbDir.appendingPathComponent("kotatsu.sqlite")
+		let commDBURL = dbDir.appendingPathComponent("community.sqlite")
+
+		let mangaDB = try MangaDatabase(storageMode: .file(mangaDBURL))
+		let commDB = try CommunityDatabase(storageMode: .file(commDBURL))
 		let mangaStore = GRDBMangaStore(database: mangaDB)
 		let chaptersStore = GRDBChaptersStore(database: mangaDB)
 		let historyStore = GRDBHistoryStore(database: mangaDB)
@@ -443,7 +449,8 @@ final class ShinigamiParserTests: XCTestCase {
 		let pageRepo = ReaderPageRepository(repositoryFactory: factory)
 		let loader = ImageLoaderActor(httpClient: httpClient)
 		let preloader = PagePreloader(pageRepository: pageRepo, imageLoader: loader)
-		let defaults = UserDefaults(suiteName: "shinigami.live.\(UUID().uuidString)")!
+		let suiteName = "shinigami.live.\(UUID().uuidString)"
+		let defaults = UserDefaults(suiteName: suiteName)!
 		let settings = AppSettings(userDefaults: defaults)
 
 		let vm = ReaderViewModel(
@@ -463,34 +470,49 @@ final class ShinigamiParserTests: XCTestCase {
 		XCTAssertEqual(vm.pages.count, pages.count)
 		XCTAssertEqual(vm.currentPageIndex, 0)
 
-		// Load 1 live image through ReaderViewModel
+		// Load first & last live page images through ReaderViewModel
 		let image = try await vm.loadImage(for: vm.pages[0])
 		XCTAssertGreaterThan(image.size.width, 0)
 		XCTAssertGreaterThan(image.size.height, 0)
+		if let lastPage = vm.pages.last, lastPage.id != vm.pages[0].id {
+			let lastImage = try await vm.loadImage(for: lastPage)
+			XCTAssertGreaterThan(lastImage.size.width, 0)
+			XCTAssertGreaterThan(lastImage.size.height, 0)
+		}
 
-		// Page navigation & mode toggle
+		// Tap zone center toggle
+		let initialToolbar = vm.isToolbarVisible
+		vm.handleTap(atNormalizedPoint: CGPoint(x: 0.5, y: 0.5), isZoomed: false)
+		XCTAssertNotEqual(vm.isToolbarVisible, initialToolbar)
+
+		// Page navigation & next/previous chapter switch
 		vm.nextPage()
 		vm.nextPage()
 		vm.previousPage()
 		XCTAssertEqual(vm.currentPageIndex, 1)
-		vm.updateMode(.webtoon)
-		XCTAssertEqual(vm.settingsSnapshot.mode, .webtoon)
-		vm.updateMode(.standard)
-		XCTAssertEqual(vm.settingsSnapshot.mode, .standard)
+		if chapters.count > 1 {
+			await vm.goToNextChapter()
+			XCTAssertEqual(vm.currentChapter?.id, chapters[1].id)
+			await vm.goToPreviousChapter()
+			XCTAssertEqual(vm.currentChapter?.id, firstChapter.id)
+			vm.onPageChanged(to: 1)
+		}
 
-		// Close & flush reading progress to MangaDatabase history
+		// Close & flush reading progress to on-disk MangaDatabase history
 		await vm.closeReader()
 		let savedHistory = try await historyStore.find(mangaId: details.id)
 		XCTAssertEqual(savedHistory?.chapterId, firstChapter.id)
 		XCTAssertEqual(savedHistory?.page, 1)
 
-		// Reopen ReaderViewModel without explicit chapter/page and verify restoration from history
+		// Simulate force-close & relaunch with fresh MangaDatabase & ReaderViewModel instances
+		let relaunchedDB = try MangaDatabase(storageMode: .file(mangaDBURL))
+		let relaunchedHistoryStore = GRDBHistoryStore(database: relaunchedDB)
 		let reopened = ReaderViewModel(
 			mangaId: details.id,
-			mangaStore: mangaStore,
-			chaptersStore: chaptersStore,
-			historyStore: historyStore,
-			mangaPrefsStore: mangaPrefsStore,
+			mangaStore: GRDBMangaStore(database: relaunchedDB),
+			chaptersStore: GRDBChaptersStore(database: relaunchedDB),
+			historyStore: relaunchedHistoryStore,
+			mangaPrefsStore: GRDBMangaPrefsStore(database: relaunchedDB),
 			repositoryFactory: factory,
 			pageRepository: pageRepo,
 			preloader: preloader,
@@ -505,7 +527,7 @@ final class ShinigamiParserTests: XCTestCase {
 		reopened.nextPage()
 		XCTAssertEqual(reopened.currentPageIndex, 2)
 		await reopened.closeReader()
-		let afterIncognito = try await historyStore.find(mangaId: details.id)
+		let afterIncognito = try await relaunchedHistoryStore.find(mangaId: details.id)
 		XCTAssertEqual(afterIncognito?.page, 1)
 	}
 }

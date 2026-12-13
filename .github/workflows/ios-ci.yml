@@ -63,7 +63,7 @@ jobs:
           set -o pipefail
           xcodebuild -showdestinations -scheme Kotatsu-Package 2>&1 | tee build_logs/destinations.log
           SIM_ID=$(/usr/bin/python3 -c '
-          import re, sys
+          import json, re, subprocess, sys
           text = open("build_logs/destinations.log").read()
           avail = text.split("Ineligible destinations")[0]
           for line in avail.splitlines():
@@ -72,10 +72,20 @@ jobs:
                   if m:
                       print(m.group(1))
                       sys.exit(0)
+          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]).decode()
+          data = json.loads(raw)
+          for runtime, devices in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
           ')
           if [[ -z "$SIM_ID" ]]; then
-            echo "No eligible iPhone iOS Simulator destination found for Kotatsu-Package"
+            echo "No eligible iPhone iOS Simulator destination found"
             cat build_logs/destinations.log
+            xcrun simctl list devices available
             exit 1
           fi
           echo "SIM_DEST=platform=iOS Simulator,id=$SIM_ID" >> "$GITHUB_ENV"
