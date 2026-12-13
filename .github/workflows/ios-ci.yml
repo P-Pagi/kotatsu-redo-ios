@@ -91,6 +91,16 @@ jobs:
             -resultBundlePath build_logs/KotatsuSPMTests.xcresult \
             test 2>&1 | tee build_logs/spm_test.log
 
+      - name: Run Optional Live Shinigami Validation (Manual Dispatch Only)
+        if: github.event_name == 'workflow_dispatch' && inputs.run_live_tests == true
+        run: |
+          set -o pipefail
+          TEST_RUNNER_KOTATSU_RUN_LIVE_TESTS=1 xcodebuild \
+            -scheme Kotatsu-Package \
+            -destination "$SIM_DEST" \
+            -only-testing:KotatsuParsersTests/ShinigamiParserTests/testOptionalLiveShinigamiSearchAndDetails \
+            test 2>&1 | tee build_logs/live_shinigami_test.log
+
       - name: Generate Xcode Project (XcodeGen)
         run: |
           set -o pipefail
@@ -136,16 +146,6 @@ jobs:
             -resultBundlePath build_logs/KotatsuUITests.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             test 2>&1 | tee build_logs/xcode_uitest.log
-
-      - name: Run Optional Live Shinigami Validation (Manual Dispatch Only)
-        if: github.event_name == 'workflow_dispatch' && inputs.run_live_tests == true
-        run: |
-          set -o pipefail
-          TEST_RUNNER_KOTATSU_RUN_LIVE_TESTS=1 xcodebuild \
-            -scheme Kotatsu-Package \
-            -destination "$SIM_DEST" \
-            -only-testing:KotatsuParsersTests/ShinigamiParserTests/testOptionalLiveShinigamiSearchAndDetails \
-            test 2>&1 | tee build_logs/live_shinigami_test.log
 
       - name: Upload Build Logs & Test Results
         if: always()
