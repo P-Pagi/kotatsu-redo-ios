@@ -121,7 +121,7 @@ public struct FilterSheetView: View {
 private struct FlowLayoutStack<Data: RandomAccessCollection, ID: Hashable, Content: View>: View {
 	let items: Data
 	let id: KeyPath<Data.Element, ID>
-	let content: (Data.Element) -> Content
+	@ViewBuilder let content: (Data.Element) -> Content
 
 	var body: some View {
 		LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: AppSpacing.xs)], alignment: .leading, spacing: AppSpacing.xs) {
