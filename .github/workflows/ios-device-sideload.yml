@@ -1,0 +1,123 @@
+name: iOS Device Sideload IPA (Unsigned)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-sideload-ipa:
+    name: Build Unsigned arm64 IPA (No Widgets / No App Group)
+    runs-on: macos-15
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Xcode 16.4
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.4'
+
+      - name: Verify Toolchain & Install XcodeGen
+        run: |
+          mkdir -p build_sideload/logs
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          {
+            sw_vers
+            xcode-select -p
+            xcodebuild -version
+            swift --version
+            xcodegen --version
+          } | tee build_sideload/logs/toolchain.log
+
+      - name: Resolve Swift Package Dependencies
+        run: |
+          set -o pipefail
+          swift package resolve 2>&1 | tee build_sideload/logs/spm_resolve.log
+
+      - name: Generate Sideload Xcode Project (project-sideload.yml)
+        run: |
+          set -o pipefail
+          xcodegen generate --spec project-sideload.yml 2>&1 | tee build_sideload/logs/xcodegen_sideload.log
+
+      - name: Build Unsigned iphoneos arm64 App
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Kotatsu.xcodeproj \
+            -scheme Kotatsu \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            SYMROOT="$PWD/build_sideload/derived" \
+            build 2>&1 | tee build_sideload/logs/xcode_sideload_build.log
+
+      - name: Validate App Bundle & Package Unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="$PWD/build_sideload/derived/Release-iphoneos/Kotatsu.app"
+          if [[ ! -d "$APP_PATH" ]]; then
+            echo "ERROR: Built .app not found at $APP_PATH"
+            exit 1
+          fi
+
+          # Validate Info.plist & bundle metadata
+          plutil -lint "$APP_PATH/Info.plist"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")
+          EXEC_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_PATH/Info.plist")
+          echo "CFBundleIdentifier=$BUNDLE_ID" | tee build_sideload/logs/ipa_validation.log
+          echo "CFBundleExecutable=$EXEC_NAME" | tee -a build_sideload/logs/ipa_validation.log
+          if [[ "$BUNDLE_ID" != "io.github.kotatsuredo.kotatsu" ]]; then
+            echo "ERROR: Unexpected CFBundleIdentifier: $BUNDLE_ID"
+            exit 1
+          fi
+
+          # Verify arm64 device binary (no x86_64 simulator slice)
+          LIPO_OUT=$(lipo -info "$APP_PATH/$EXEC_NAME")
+          echo "lipo=$LIPO_OUT" | tee -a build_sideload/logs/ipa_validation.log
+          if [[ "$LIPO_OUT" != *"arm64"* ]] || [[ "$LIPO_OUT" == *"x86_64"* ]]; then
+            echo "ERROR: Binary is not a clean arm64 device build: $LIPO_OUT"
+            exit 1
+          fi
+
+          # Verify no embedded Widget extension (PlugIns)
+          if [[ -d "$APP_PATH/PlugIns" ]]; then
+            echo "ERROR: Unexpected PlugIns directory in sideload build"
+            ls -la "$APP_PATH/PlugIns"
+            exit 1
+          fi
+
+          # Package Payload/Kotatsu.app -> Kotatsu-sideload-unsigned.ipa
+          STAGE_DIR="$PWD/build_sideload/stage"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR/Payload"
+          cp -R "$APP_PATH" "$STAGE_DIR/Payload/Kotatsu.app"
+          (
+            cd "$STAGE_DIR"
+            zip -qry "$PWD/../Kotatsu-sideload-unsigned.ipa" Payload
+          )
+
+          IPA_PATH="$PWD/build_sideload/Kotatsu-sideload-unsigned.ipa"
+          ls -lh "$IPA_PATH" | tee -a build_sideload/logs/ipa_validation.log
+          unzip -l "$IPA_PATH" | head -n 40 | tee -a build_sideload/logs/ipa_validation.log
+
+      - name: Upload Unsigned Sideload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kotatsu-sideload-unsigned-ipa
+          path: build_sideload/Kotatsu-sideload-unsigned.ipa
+          retention-days: 14
+
+      - name: Upload Sideload Build Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-sideload-build-logs
+          path: build_sideload/logs/
+          retention-days: 14

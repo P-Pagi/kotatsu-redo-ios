@@ -62,9 +62,15 @@ public final class AppContainer {
 		inMemoryDatabase: Bool = false
 	) throws {
 		self.configuration = configuration
-		let suiteDefaults = userDefaults
-			?? UserDefaults(suiteName: configuration.appGroupIdentifier)
-			?? .standard
+		let hasAppGroup = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: configuration.appGroupIdentifier) != nil
+		let suiteDefaults: UserDefaults
+		if let userDefaults {
+			suiteDefaults = userDefaults
+		} else if hasAppGroup, let groupDefaults = UserDefaults(suiteName: configuration.appGroupIdentifier) {
+			suiteDefaults = groupDefaults
+		} else {
+			suiteDefaults = .standard
+		}
 		let settings = AppSettings(userDefaults: suiteDefaults)
 		self.settings = settings
 
