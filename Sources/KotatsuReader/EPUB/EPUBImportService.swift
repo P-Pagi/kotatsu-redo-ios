@@ -110,22 +110,22 @@ public actor EPUBImportService {
 			)
 		}
 
+		let authorsSet: Set<String> = doc.metadata.author.map { [$0] } ?? []
 		let manga = Manga(
 			id: mangaId,
 			title: doc.metadata.title,
-			altTitle: nil,
+			altTitles: [],
 			url: destURL.path,
 			publicUrl: destURL.absoluteString,
 			rating: 0.0,
-			isNsfw: false,
 			contentRating: .safe,
-			coverUrl: extractedCoverURLString,
+			coverUrl: extractedCoverURLString.isEmpty ? nil : extractedCoverURLString,
 			largeCoverUrl: extractedCoverURLString.isEmpty ? nil : extractedCoverURLString,
-			state: .finished,
-			author: doc.metadata.author,
-			sourceName: "LOCAL_EPUB",
 			tags: [],
-			chapters: chapters
+			state: .finished,
+			authors: authorsSet,
+			chapters: chapters,
+			sourceName: "LOCAL_EPUB"
 		)
 
 		try await mangaStore.upsertMangaWithTags(manga)
@@ -139,7 +139,7 @@ public actor EPUBImportService {
 
 		// Ensure the imported book appears in the user's Library immediately
 		let categories = try await favouritesStore.getCategories(includeHidden: false)
-		let targetCategoryId = categories.first?.id ?? 1
+		let targetCategoryId = categories.first?.categoryId ?? 1
 		try await favouritesStore.setCategories(mangaId: mangaId, categoryIds: [targetCategoryId])
 
 		return manga
