@@ -110,6 +110,38 @@ public struct SettingsView: View {
 	}
 }
 
+public struct AppearanceSettingsView: View {
+	@Bindable private var appState: AppState
+
+	public init(appState: AppState) {
+		self.appState = appState
+	}
+
+	public var body: some View {
+		Form {
+			Section("Theme") {
+				Picker(
+					"Appearance",
+					selection: Binding(
+						get: { appState.themeMode },
+						set: { appState.setThemeMode($0) }
+					)
+				) {
+					Text("System").tag(ThemeModePreference.system)
+					Text("Light").tag(ThemeModePreference.light)
+					Text("Dark").tag(ThemeModePreference.dark)
+				}
+				.pickerStyle(.segmented)
+				.accessibilityIdentifier("settings.appearance.themePicker")
+			} footer: {
+				Text("Choose between System, Light, or Dark appearance across the app.")
+			}
+		}
+		.navigationTitle("Appearance")
+		.preferredColorScheme(appState.preferredColorScheme)
+	}
+}
+
 public struct SettingsDetailPlaceholderView: View {
 	private let section: SettingsSection
 

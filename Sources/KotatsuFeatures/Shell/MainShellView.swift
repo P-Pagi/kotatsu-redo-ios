@@ -38,6 +38,7 @@ public struct MainShellView: View {
 		.preferredColorScheme(appState.preferredColorScheme)
 		.sheet(item: $router.presentedSheet) { sheet in
 			modalSheetContent(for: sheet)
+				.preferredColorScheme(appState.preferredColorScheme)
 		}
 		.fullScreenCover(item: $router.presentedReader) { target in
 			ReaderHostDestinationView(
@@ -45,6 +46,7 @@ public struct MainShellView: View {
 				container: container,
 				onClose: { router.dismissReader() }
 			)
+			.preferredColorScheme(appState.preferredColorScheme)
 		}
 		.alert(
 			errorCoordinator.activePrompt?.title ?? "Error",
@@ -125,7 +127,12 @@ public struct MainShellView: View {
 	private func destinationView(for route: AppRoute) -> some View {
 		switch route {
 		case .settingsSection(let section):
-			SettingsDetailPlaceholderView(section: section)
+			switch section {
+			case .appearance:
+				AppearanceSettingsView(appState: appState)
+			default:
+				SettingsDetailPlaceholderView(section: section)
+			}
 		case .search(let query):
 			SearchView(
 				viewModel: SearchViewModel(
