@@ -343,7 +343,8 @@ public final class ShinigamiParser: MangaParserProtocol, Sendable {
 		let authors = Set(authorArray.compactMap { $0["name"] as? String })
 
 		let genreArray = taxonomy?["Genre"] as? [[String: Any]] ?? []
-		let tags = Set(genreArray.compactMap { item -> MangaTag? in
+		let formatArray = taxonomy?["Format"] as? [[String: Any]] ?? []
+		let tags = Set((genreArray + formatArray).compactMap { item -> MangaTag? in
 			guard let slug = item["slug"] as? String, !slug.isEmpty,
 			      let name = item["name"] as? String, !name.isEmpty else {
 				return nil

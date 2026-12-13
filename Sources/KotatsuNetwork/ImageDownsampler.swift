@@ -41,7 +41,10 @@ public enum ImageDownsampler {
 		   let width = props[kCGImagePropertyPixelWidth] as? CGFloat,
 		   let height = props[kCGImagePropertyPixelHeight] as? CGFloat {
 			let maxDim = max(width, height)
-			if maxDim <= maxPixelDimension {
+			let minDim = min(width, height)
+			let pixelCount = width * height
+			let isWebtoonStripWithinBudget = minDim <= 2400 && pixelCount <= 20_000_000 && maxDim <= 16_384
+			if maxDim <= maxPixelDimension || isWebtoonStripWithinBudget {
 				let fullOptions: [CFString: Any] = [kCGImageSourceShouldCacheImmediately: true]
 				if let cgImage = CGImageSourceCreateImageAtIndex(source, 0, fullOptions as CFDictionary) {
 					return UIImage(cgImage: cgImage)

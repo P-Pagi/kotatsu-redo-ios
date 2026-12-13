@@ -204,7 +204,8 @@ public final class ReaderViewModel {
 					let detectedMode = await DetectReaderModeUseCase.resolveMode(
 						mangaId: mangaId,
 						prefsStore: mangaPrefsStore,
-						settings: appSettings
+						settings: appSettings,
+						manga: manga
 					)
 					self.autoDetectedMode = detectedMode
 					self.settingsSnapshot.mode = detectedMode
@@ -241,6 +242,23 @@ public final class ReaderViewModel {
 			let ratio = image.size.width / image.size.height
 			if pageAspectRatios[page.id] == nil {
 				pageAspectRatios[page.id] = ratio
+				if mangaOverrides?.readerMode == nil,
+				   appSettings.isReaderModeAutoDetectEnabled,
+				   settingsSnapshot.mode != .webtoon {
+					let detectedMode = await DetectReaderModeUseCase.resolveMode(
+						mangaId: mangaId,
+						prefsStore: mangaPrefsStore,
+						settings: appSettings,
+						manga: manga,
+						samplePageImage: image,
+						sampleAspectRatios: Array(pageAspectRatios.values)
+					)
+					if detectedMode == .webtoon {
+						self.autoDetectedMode = .webtoon
+						self.settingsSnapshot.mode = .webtoon
+						rebuildSpreads()
+					}
+				}
 				if settingsSnapshot.doublePageOnLandscape && isLandscape {
 					rebuildSpreads()
 				}

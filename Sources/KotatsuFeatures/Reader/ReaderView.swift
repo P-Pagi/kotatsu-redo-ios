@@ -7,6 +7,9 @@ public struct ReaderView: View {
 	@State private var viewModel: ReaderViewModel
 	@State private var showChaptersSheet = false
 	@State private var showSettingsSheet = false
+	@State private var webtoonZoomScale: CGFloat = 1.0
+	@State private var webtoonLastZoomScale: CGFloat = 1.0
+	@State private var restoredScrollChapterId: Int64?
 	private let onClose: () -> Void
 
 	public init(viewModel: ReaderViewModel, onClose: @escaping () -> Void) {
@@ -131,7 +134,7 @@ public struct ReaderView: View {
 	private func readerSurface(size: CGSize) -> some View {
 		switch viewModel.settingsSnapshot.mode {
 		case .webtoon:
-			webtoonScrollReader()
+			webtoonScrollReader(size: size)
 		case .vertical:
 			verticalPagedReader(size: size)
 		case .standard:
@@ -227,38 +230,92 @@ public struct ReaderView: View {
 		.scrollTargetBehavior(.paging)
 	}
 
-	private func webtoonScrollReader() -> some View {
-		ScrollView(.vertical) {
-			LazyVStack(spacing: viewModel.settingsSnapshot.pageGap) {
-				ForEach(viewModel.pages) { page in
-					let eraseKey = ErasePageKey(mangaId: viewModel.mangaId, chapterId: page.chapterId, pageIndex: page.index)
-					ReaderPageCellView(
-						page: page,
-						zoomMode: viewModel.settingsSnapshot.zoomMode,
-						filterConfig: viewModel.settingsSnapshot.imageFilter,
-						filterPipeline: viewModel.filterPipeline,
-						eraseState: viewModel.eraseMaskManager.state(for: eraseKey),
-						isScribbleMode: viewModel.eraseMaskManager.isScribbleMode,
-						scribbleBrushSize: viewModel.eraseMaskManager.brushSize,
-						scribbleColorMode: viewModel.eraseMaskManager.colorMode,
-						readerBackground: viewModel.settingsSnapshot.background,
-						onCommitStroke: { stroke in
-							viewModel.eraseMaskManager.commitStroke(stroke, for: eraseKey)
-						},
-						fitWidthForWebtoon: true,
-						loadImage: { try await viewModel.loadImage(for: $0) }
-					)
-					.onAppear {
-						viewModel.onPageChanged(to: page.index)
+	private func webtoonScrollReader(size: CGSize) -> some View {
+		ScrollViewReader { proxy in
+			ScrollView(.vertical) {
+				LazyVStack(spacing: 0) {
+					ForEach(viewModel.pages) { page in
+						let eraseKey = ErasePageKey(mangaId: viewModel.mangaId, chapterId: page.chapterId, pageIndex: page.index)
+						ReaderPageCellView(
+							page: page,
+							zoomMode: viewModel.settingsSnapshot.zoomMode,
+							filterConfig: viewModel.settingsSnapshot.imageFilter,
+							filterPipeline: viewModel.filterPipeline,
+							eraseState: viewModel.eraseMaskManager.state(for: eraseKey),
+							isScribbleMode: viewModel.eraseMaskManager.isScribbleMode,
+							scribbleBrushSize: viewModel.eraseMaskManager.brushSize,
+							scribbleColorMode: viewModel.eraseMaskManager.colorMode,
+							readerBackground: viewModel.settingsSnapshot.background,
+							onCommitStroke: { stroke in
+								viewModel.eraseMaskManager.commitStroke(stroke, for: eraseKey)
+							},
+							fitWidthForWebtoon: true,
+							containerWidth: size.width,
+							loadImage: { try await viewModel.loadImage(for: $0) }
+						)
+						.id(page.id)
+						.onAppear {
+							viewModel.onPageChanged(to: page.index)
+						}
+					}
+				}
+				.scaleEffect(webtoonZoomScale, anchor: .center)
+			}
+			.scrollDisabled(viewModel.eraseMaskManager.isScribbleMode)
+			.simultaneousGesture(
+				MagnifyGesture()
+					.onChanged { value in
+						guard !viewModel.eraseMaskManager.isScribbleMode else { return }
+						let maxScale = CGFloat(viewModel.settingsSnapshot.maxZoomScale)
+						webtoonZoomScale = min(max(1.0, webtoonLastZoomScale * value.magnification), maxScale)
+					}
+					.onEnded { _ in
+						webtoonLastZoomScale = webtoonZoomScale
+					}
+			)
+			.contentShape(Rectangle())
+			.onTapGesture(count: 2) {
+				guard !viewModel.eraseMaskManager.isScribbleMode else { return }
+				withAnimation(.easeInOut(duration: 0.2)) {
+					if webtoonZoomScale > 1.05 {
+						webtoonZoomScale = 1.0
+						webtoonLastZoomScale = 1.0
+					} else {
+						let target = min(CGFloat(viewModel.settingsSnapshot.doubleTapZoomScale), CGFloat(viewModel.settingsSnapshot.maxZoomScale))
+						webtoonZoomScale = max(1.5, target)
+						webtoonLastZoomScale = webtoonZoomScale
 					}
 				}
 			}
+			.onTapGesture(count: 1) {
+				guard !viewModel.eraseMaskManager.isScribbleMode else { return }
+				viewModel.handleTap(atNormalizedPoint: CGPoint(x: 0.5, y: 0.5), isZoomed: webtoonZoomScale > 1.05)
+			}
+			.onAppear {
+				restoreWebtoonScrollIfNeeded(proxy: proxy)
+			}
+			.onChange(of: viewModel.currentChapter?.id) { _, _ in
+				restoredScrollChapterId = nil
+				restoreWebtoonScrollIfNeeded(proxy: proxy)
+			}
+			.onChange(of: viewModel.pages.count) { _, _ in
+				restoreWebtoonScrollIfNeeded(proxy: proxy)
+			}
 		}
-		.scrollDisabled(viewModel.eraseMaskManager.isScribbleMode)
-		.contentShape(Rectangle())
-		.onTapGesture {
-			guard !viewModel.eraseMaskManager.isScribbleMode else { return }
-			viewModel.handleTap(atNormalizedPoint: CGPoint(x: 0.5, y: 0.5), isZoomed: false)
+	}
+
+	private func restoreWebtoonScrollIfNeeded(proxy: ScrollViewProxy) {
+		guard let chapterId = viewModel.currentChapter?.id,
+		      restoredScrollChapterId != chapterId,
+		      viewModel.pages.indices.contains(viewModel.currentPageIndex) else {
+			return
+		}
+		restoredScrollChapterId = chapterId
+		let targetId = viewModel.pages[viewModel.currentPageIndex].id
+		if viewModel.currentPageIndex > 0 {
+			DispatchQueue.main.async {
+				proxy.scrollTo(targetId, anchor: .top)
+			}
 		}
 	}
 

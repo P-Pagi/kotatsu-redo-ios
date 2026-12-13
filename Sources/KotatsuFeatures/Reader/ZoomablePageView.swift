@@ -20,6 +20,7 @@ public struct ReaderPageCellView: View {
 	private let readerBackground: ReaderBackgroundPreference
 	private let onCommitStroke: ((EraseStroke) -> Void)?
 	private let fitWidthForWebtoon: Bool
+	private let containerWidth: CGFloat
 	private let onSingleTap: ((CGPoint, Bool) -> Void)?
 	private let loadImage: (ReaderPageItem) async throws -> UIImage
 
@@ -45,6 +46,7 @@ public struct ReaderPageCellView: View {
 		readerBackground: ReaderBackgroundPreference = .systemDefault,
 		onCommitStroke: ((EraseStroke) -> Void)? = nil,
 		fitWidthForWebtoon: Bool = false,
+		containerWidth: CGFloat = 0,
 		onSingleTap: ((CGPoint, Bool) -> Void)? = nil,
 		loadImage: @escaping (ReaderPageItem) async throws -> UIImage
 	) {
@@ -64,6 +66,7 @@ public struct ReaderPageCellView: View {
 		self.readerBackground = readerBackground
 		self.onCommitStroke = onCommitStroke
 		self.fitWidthForWebtoon = fitWidthForWebtoon
+		self.containerWidth = containerWidth
 		self.onSingleTap = onSingleTap
 		self.loadImage = loadImage
 	}
@@ -72,9 +75,16 @@ public struct ReaderPageCellView: View {
 		ZStack {
 			if let image = displayedImage ?? sourceImage {
 				if fitWidthForWebtoon {
+					let aspectHeight: CGFloat? = (image.size.width > 0 && containerWidth > 0)
+						? containerWidth * (image.size.height / image.size.width)
+						: nil
 					Image(uiImage: image)
 						.resizable()
-						.scaledToFit()
+						.aspectRatio(image.size, contentMode: .fit)
+						.frame(
+							width: containerWidth > 0 ? containerWidth : nil,
+							height: aspectHeight
+						)
 						.frame(maxWidth: .infinity)
 						.overlay {
 							EraseMaskCanvasOverlay(
