@@ -109,9 +109,9 @@ final class Phase6_1ScribbleEraseTests: XCTestCase {
 	}
 
 	func testDoublePageSpreadUsesSourcePageIdentity() {
-		let p0 = ReaderPageItem(chapterId: 55, index: 0, page: MangaPage(id: 1, url: "p0", source: .mangadex), resolvedURL: nil)
-		let p1 = ReaderPageItem(chapterId: 55, index: 1, page: MangaPage(id: 2, url: "p1", source: .mangadex), resolvedURL: nil)
-		let p2 = ReaderPageItem(chapterId: 55, index: 2, page: MangaPage(id: 3, url: "p2", source: .mangadex), resolvedURL: nil)
+		let p0 = ReaderPageItem(chapterId: 55, index: 0, page: MangaPage(id: 1, url: "p0", sourceName: "MANGADEX"), resolvedURL: nil)
+		let p1 = ReaderPageItem(chapterId: 55, index: 1, page: MangaPage(id: 2, url: "p1", sourceName: "MANGADEX"), resolvedURL: nil)
+		let p2 = ReaderPageItem(chapterId: 55, index: 2, page: MangaPage(id: 3, url: "p2", sourceName: "MANGADEX"), resolvedURL: nil)
 
 		let spreads = ReaderSpreadBuilder.buildSpreads(from: [p0, p1, p2], isDoublePage: true, isRTL: true)
 		XCTAssertEqual(spreads.count, 2)
