@@ -371,6 +371,11 @@ final class Phase8_1E2EValidationTests: XCTestCase {
 			HistoryRecord(mangaId: 9000, createdAt: 10, updatedAt: 20, chapterId: 9001, page: 3, scroll: 0, percent: 0.75, chapters: 1)
 		)
 
+		let suiteB = "test.e2e.bakB.\(UUID().uuidString)"
+		let defaultsB = UserDefaults(suiteName: suiteB)!
+		defer { defaultsB.removePersistentDomain(forName: suiteB) }
+		let containerB = try AppContainer(userDefaults: defaultsB, inMemoryDatabase: true)
+
 		let backupServiceA = try XCTUnwrap(containerA.backupService as? KotatsuBackupService)
 		let backupServiceB = try XCTUnwrap(containerB.backupService as? KotatsuBackupService)
 
