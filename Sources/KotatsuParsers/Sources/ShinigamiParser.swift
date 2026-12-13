@@ -270,7 +270,9 @@ public final class ShinigamiParser: MangaParserProtocol, Sendable {
 				      seenChapterIds.insert(chapterId).inserted else { continue }
 				let rawTitle = (jo["chapter_title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
 				let title = (rawTitle?.isEmpty == false) ? rawTitle : nil
-				let number = (jo["chapter_number"] as? NSNumber)?.floatValue ?? 0
+				let number: Float = (jo["chapter_number"] as? NSNumber)?.floatValue
+					?? (jo["chapter_number"] as? String).flatMap { Float($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+					?? 0
 				let releaseDateMs = parseISODateMs(jo["release_date"] as? String)
 
 				chapters.append(
