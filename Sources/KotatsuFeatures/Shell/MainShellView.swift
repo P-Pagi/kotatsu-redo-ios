@@ -111,29 +111,10 @@ public struct MainShellView: View {
 			HistoryView(appState: appState)
 		case .settings:
 			SettingsView(appState: appState, router: router)
-		case .downloads:
-			DownloadManagerView(
-				viewModel: DownloadManagerViewModel(
-					downloadManager: container.downloadManager,
-					mangaStore: container.mangaStore,
-					chaptersStore: container.chaptersStore
-				)
-			)
 		case .bookmarks:
 			BookmarksView(
 				viewModel: BookmarksViewModel(bookmarksStore: container.bookmarksStore),
 				router: router
-			)
-		case .categories:
-			CategoryManagementView(favouritesStore: container.favouritesStore)
-		case .storageManagement:
-			StorageManagementView(
-				viewModel: StorageManagementViewModel(
-					storageManager: container.offlineStorageManager,
-					downloadManager: container.downloadManager,
-					downloadStore: container.downloadStore,
-					imageLoader: container.imageLoader
-				)
 			)
 		default:
 			HomeView(router: router)
