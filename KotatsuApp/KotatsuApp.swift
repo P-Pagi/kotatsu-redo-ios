@@ -45,7 +45,7 @@ struct KotatsuApp: App {
 				let defaults = UserDefaults(suiteName: suiteName)
 				initialized = try AppContainer(userDefaults: defaults, inMemoryDatabase: true)
 				if args.contains("--uitesting-open-reader-fixture") {
-					initialized.router.presentReader(mangaId: 999_001, chapterId: 999_002, page: 0)
+					initialized.router.push(.reader(mangaId: 999_001, chapterId: 999_002, page: 0))
 				}
 			} else {
 				initialized = try AppContainer()
