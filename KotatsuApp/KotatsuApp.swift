@@ -107,7 +107,7 @@ private final class FixtureLocalParser: MangaParserProtocol, @unchecked Sendable
 
 	private static let onePixelPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aW1sAAAAASUVORK5CYII=")!
 
-	func getList(offset: Int, order: KotatsuCore.SortOrder, filter: MangaListFilter?) async throws -> [Manga] { [] }
+	func getList(offset: Int, order: KotatsuCore.SortOrder?, filter: MangaListFilter?) async throws -> [Manga] { [] }
 
 	func getDetails(manga: Manga) async throws -> Manga { manga }
 
