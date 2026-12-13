@@ -352,8 +352,8 @@ final class ShinigamiParserTests: XCTestCase {
 		let details = try await parser.getDetails(manga: firstManga)
 		XCTAssertFalse(details.title.isEmpty)
 
-		// 3. Live chapters
-		let chapters = try await parser.getChapters(manga: details)
+		// 3. Live chapters (returned inside getDetails)
+		let chapters = details.chapters ?? []
 		XCTAssertFalse(chapters.isEmpty, "Live chapters should not be empty")
 		let firstChapter = chapters[0]
 
