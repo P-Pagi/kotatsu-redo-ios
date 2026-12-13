@@ -196,6 +196,7 @@ public struct ReaderProgressSlider: View {
 					.font(AppTypography.caption)
 					.foregroundStyle(AppTheme.textSecondary)
 					.monospacedDigit()
+					.accessibilityIdentifier("reader.pageCounter")
 
 				Button(action: onNextChapter) {
 					Image(systemName: "chevron.right")
@@ -205,6 +206,7 @@ public struct ReaderProgressSlider: View {
 				}
 				.disabled(!hasNextChapter)
 				.buttonStyle(.plain)
+				.accessibilityIdentifier("reader.nextChapterButton")
 			}
 			.padding(.horizontal, AppSpacing.md)
 			.padding(.vertical, AppSpacing.sm)

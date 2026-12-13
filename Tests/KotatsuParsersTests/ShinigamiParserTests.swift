@@ -333,6 +333,65 @@ final class ShinigamiParserTests: XCTestCase {
 		}
 	}
 
+	func testShinigamiChapterCursorPaginationAndDeduplication() async throws {
+		let detailJSON = """
+		{
+			"data": {
+				"manga_id": "cur-1",
+				"title": "Cursor Manga",
+				"status": 1
+			}
+		}
+		"""
+		let page1JSON = """
+		{
+			"data": [
+				{ "chapter_id": "ch-1", "chapter_title": "One", "chapter_number": 1 },
+				{ "chapter_id": "ch-2", "chapter_title": "Two", "chapter_number": 2 }
+			],
+			"meta": { "has_next": true, "next_cursor": "cursor-p2" }
+		}
+		"""
+		let page2JSON = """
+		{
+			"data": [
+				{ "chapter_id": "ch-2", "chapter_title": "Two Dup", "chapter_number": 2 },
+				{ "chapter_id": "ch-3", "chapter_title": "Three", "chapter_number": 3 }
+			],
+			"meta": { "has_next": false, "next_cursor": null }
+		}
+		"""
+
+		let stubHTTP = MockHTTPClient { descriptor in
+			let urlString = descriptor.url.absoluteString
+			if urlString.contains("/manga/detail/cur-1") {
+				return HTTPResponse(statusCode: 200, finalURL: descriptor.url, headers: [:], data: Data(detailJSON.utf8))
+			}
+			if urlString.contains("/chapter/cur-1/list") {
+				if urlString.contains("cursor=cursor-p2") {
+					return HTTPResponse(statusCode: 200, finalURL: descriptor.url, headers: [:], data: Data(page2JSON.utf8))
+				}
+				return HTTPResponse(statusCode: 200, finalURL: descriptor.url, headers: [:], data: Data(page1JSON.utf8))
+			}
+			throw AppError.notFound(url: urlString)
+		}
+
+		let parser = ShinigamiParser(loaderContext: MangaLoaderContextImpl(httpClient: stubHTTP))
+		let summary = Manga(
+			id: 99,
+			title: "Cursor Manga",
+			url: "/manga/detail/cur-1",
+			publicUrl: "https://s1.shinigami.mx/series/cur-1",
+			sourceName: parser.source.name
+		)
+		let details = try await parser.getDetails(manga: summary)
+		let chapters = details.chapters ?? []
+		XCTAssertEqual(chapters.count, 3, "Duplicate ch-2 across cursor pages should be deduplicated")
+		XCTAssertEqual(chapters.map(\.number), [1, 2, 3])
+		XCTAssertEqual(chapters[1].title, "Two")
+	}
+
+	@MainActor
 	func testOptionalLiveShinigamiSearchAndDetails() async throws {
 		try XCTSkipUnless(
 			ProcessInfo.processInfo.environment["KOTATSU_RUN_LIVE_TESTS"] == "1",
@@ -348,27 +407,105 @@ final class ShinigamiParserTests: XCTestCase {
 		XCTAssertFalse(list.isEmpty, "Live search should return at least 1 manga")
 		let firstManga = list[0]
 
-		// 2. Live details
+		// 2. Live details & chapters
 		let details = try await parser.getDetails(manga: firstManga)
 		XCTAssertFalse(details.title.isEmpty)
-
-		// 3. Live chapters (returned inside getDetails)
 		let chapters = details.chapters ?? []
 		XCTAssertFalse(chapters.isEmpty, "Live chapters should not be empty")
+		XCTAssertEqual(Set(chapters.map(\.id)).count, chapters.count, "Chapters must not contain duplicate IDs")
 		let firstChapter = chapters[0]
 
-		// 4. Live pages (1 chapter only)
+		// 3. Live pages (1 chapter only) + SSRF validation
 		let pages = try await parser.getPages(chapter: firstChapter)
 		XCTAssertFalse(pages.isEmpty, "Live chapter should have pages")
 		guard let pageURL = URL(string: pages[0].url) else {
 			return XCTFail("Invalid live page URL: \(pages[0].url)")
 		}
-
-		// 5. Security validator & live image load (1 image only)
 		try await ParserURLSecurityValidator().validateURL(pageURL)
+
+		// 4. Full ReaderViewModel + MangaDatabase + ReadingProgressManager integration
+		let mangaDB = try MangaDatabase(storageMode: .inMemory(name: "shinigami-live-reader-\(UUID().uuidString)"))
+		let commDB = try CommunityDatabase(storageMode: .inMemory(name: "shinigami-live-comm-\(UUID().uuidString)"))
+		let mangaStore = GRDBMangaStore(database: mangaDB)
+		let chaptersStore = GRDBChaptersStore(database: mangaDB)
+		let historyStore = GRDBHistoryStore(database: mangaDB)
+		let mangaPrefsStore = GRDBMangaPrefsStore(database: mangaDB)
+
+		try await mangaStore.upsertMangaWithTags(details)
+		try await chaptersStore.replaceDomainChapters(mangaId: details.id, chapters: chapters)
+
+		let registry = ParserRegistryActor(initialParsers: [parser])
+		let factory = MangaRepositoryFactory(
+			parserRegistry: registry,
+			httpClient: httpClient,
+			probeRecorder: SourceProbeRecorder(store: GRDBCommunityStatsStore(database: commDB))
+		)
+		let pageRepo = ReaderPageRepository(repositoryFactory: factory)
 		let loader = ImageLoaderActor(httpClient: httpClient)
-		let image = try await loader.loadImage(from: pageURL, sourceName: parser.source.name)
+		let preloader = PagePreloader(pageRepository: pageRepo, imageLoader: loader)
+		let defaults = UserDefaults(suiteName: "shinigami.live.\(UUID().uuidString)")!
+		let settings = AppSettings(userDefaults: defaults)
+
+		let vm = ReaderViewModel(
+			mangaId: details.id,
+			initialChapterId: firstChapter.id,
+			initialPage: 0,
+			mangaStore: mangaStore,
+			chaptersStore: chaptersStore,
+			historyStore: historyStore,
+			mangaPrefsStore: mangaPrefsStore,
+			repositoryFactory: factory,
+			pageRepository: pageRepo,
+			preloader: preloader,
+			appSettings: settings
+		)
+		await vm.start()
+		XCTAssertEqual(vm.pages.count, pages.count)
+		XCTAssertEqual(vm.currentPageIndex, 0)
+
+		// Load 1 live image through ReaderViewModel
+		let image = try await vm.loadImage(for: vm.pages[0])
 		XCTAssertGreaterThan(image.size.width, 0)
 		XCTAssertGreaterThan(image.size.height, 0)
+
+		// Page navigation & mode toggle
+		vm.nextPage()
+		vm.nextPage()
+		vm.previousPage()
+		XCTAssertEqual(vm.currentPageIndex, 1)
+		vm.updateMode(.webtoon)
+		XCTAssertEqual(vm.settingsSnapshot.readerMode, .webtoon)
+		vm.updateMode(.standard)
+		XCTAssertEqual(vm.settingsSnapshot.readerMode, .standard)
+
+		// Close & flush reading progress to MangaDatabase history
+		await vm.closeReader()
+		let savedHistory = try await historyStore.find(mangaId: details.id)
+		XCTAssertEqual(savedHistory?.chapterId, firstChapter.id)
+		XCTAssertEqual(savedHistory?.page, 1)
+
+		// Reopen ReaderViewModel without explicit chapter/page and verify restoration from history
+		let reopened = ReaderViewModel(
+			mangaId: details.id,
+			mangaStore: mangaStore,
+			chaptersStore: chaptersStore,
+			historyStore: historyStore,
+			mangaPrefsStore: mangaPrefsStore,
+			repositoryFactory: factory,
+			pageRepository: pageRepo,
+			preloader: preloader,
+			appSettings: settings
+		)
+		await reopened.start()
+		XCTAssertEqual(reopened.currentChapter?.id, firstChapter.id)
+		XCTAssertEqual(reopened.currentPageIndex, 1)
+
+		// Incognito mode should NOT overwrite saved reading progress
+		settings.isIncognitoModeEnabled = true
+		reopened.nextPage()
+		XCTAssertEqual(reopened.currentPageIndex, 2)
+		await reopened.closeReader()
+		let afterIncognito = try await historyStore.find(mangaId: details.id)
+		XCTAssertEqual(afterIncognito?.page, 1)
 	}
 }

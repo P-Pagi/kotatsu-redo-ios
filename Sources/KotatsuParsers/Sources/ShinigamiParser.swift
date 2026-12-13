@@ -233,10 +233,14 @@ public final class ShinigamiParser: MangaParserProtocol, Sendable {
 
 	private func getChapters(mangaId: String, domain: String) async throws -> [MangaChapter] {
 		var chapters: [MangaChapter] = []
+		var seenChapterIds = Set<String>()
 		var cursor: String?
 		var hasNext = false
+		var pageCount = 0
+		let maxPages = 100
 
 		repeat {
+			pageCount += 1
 			var queryItems: [URLQueryItem] = [
 				URLQueryItem(name: "limit", value: "100"),
 				URLQueryItem(name: "sort", value: "chapter_number"),
@@ -261,7 +265,9 @@ public final class ShinigamiParser: MangaParserProtocol, Sendable {
 			}
 
 			for jo in dataArray {
-				guard let chapterId = jo["chapter_id"] as? String, !chapterId.isEmpty else { continue }
+				guard let chapterId = jo["chapter_id"] as? String,
+				      !chapterId.isEmpty,
+				      seenChapterIds.insert(chapterId).inserted else { continue }
 				let rawTitle = (jo["chapter_title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
 				let title = (rawTitle?.isEmpty == false) ? rawTitle : nil
 				let number = (jo["chapter_number"] as? NSNumber)?.floatValue ?? 0
@@ -286,7 +292,7 @@ public final class ShinigamiParser: MangaParserProtocol, Sendable {
 			let nextCursor = meta?["next_cursor"] as? String
 			let metaHasNext = (meta?["has_next"] as? Bool) ?? false
 			cursor = nextCursor
-			hasNext = metaHasNext && !(nextCursor?.isEmpty ?? true) && !dataArray.isEmpty
+			hasNext = metaHasNext && !(nextCursor?.isEmpty ?? true) && !dataArray.isEmpty && pageCount < maxPages
 		} while hasNext
 
 		return chapters

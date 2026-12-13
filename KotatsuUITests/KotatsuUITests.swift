@@ -105,4 +105,36 @@ final class KotatsuUITests: XCTestCase {
 			"MangaDetailsView should display seeded chapter"
 		)
 	}
+
+	func testSeededReaderNavigatesPagesAndChaptersWithProgressRestoration() {
+		let app = launchApp(extraArguments: ["--uitesting-seed-fixture"])
+		XCTAssertTrue(app.buttons["tab.library"].waitForExistence(timeout: 10))
+
+		app.buttons["tab.library"].tap()
+		let mangaButton = app.buttons["library.item.888001"]
+		XCTAssertTrue(mangaButton.waitForExistence(timeout: 8))
+		mangaButton.tap()
+
+		let startButton = app.buttons["Start Reading"]
+		XCTAssertTrue(startButton.waitForExistence(timeout: 8))
+		startButton.tap()
+
+		let counter = app.staticTexts["reader.pageCounter"]
+		XCTAssertTrue(counter.waitForExistence(timeout: 8), "Reader page counter should appear")
+		XCTAssertEqual(counter.label, "1 / 3")
+
+		// Swipe left in LTR mode to advance to page 2
+		app.swipeLeft()
+		XCTAssertTrue(app.staticTexts["2 / 3"].waitForExistence(timeout: 5), "Swiping left should advance to page 2 / 3")
+
+		// Switch to next chapter via toolbar button
+		let nextChapterBtn = app.buttons["reader.nextChapterButton"]
+		XCTAssertTrue(nextChapterBtn.waitForExistence(timeout: 5))
+		nextChapterBtn.tap()
+		XCTAssertTrue(app.staticTexts["Chapter 2: Rising"].waitForExistence(timeout: 5), "Should switch to Chapter 2")
+
+		// Close Reader and verify progress is saved (Continue Reading appears on details)
+		app.buttons["reader.closeButton"].tap()
+		XCTAssertTrue(app.buttons["Continue Reading"].waitForExistence(timeout: 8), "Closing Reader should flush progress so Continue Reading appears")
+	}
 }

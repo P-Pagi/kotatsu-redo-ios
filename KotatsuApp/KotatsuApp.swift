@@ -1,6 +1,7 @@
 import SwiftUI
 import KotatsuCore
 import KotatsuFeatures
+import KotatsuParsers
 
 @main
 struct KotatsuApp: App {
@@ -45,11 +46,19 @@ struct KotatsuApp: App {
 				let defaults = UserDefaults(suiteName: suiteName)
 				initialized = try AppContainer(userDefaults: defaults, inMemoryDatabase: true)
 				if args.contains("--uitesting-seed-fixture") {
+					try await initialized.parserRegistry.register(FixtureLocalParser())
 					let fixtureChapter = MangaChapter(
 						id: 888_002,
 						title: "Chapter 1: Awakening",
 						number: 1,
 						url: "/fixture/c1",
+						sourceName: "FIXTURE_LOCAL"
+					)
+					let fixtureChapter2 = MangaChapter(
+						id: 888_003,
+						title: "Chapter 2: Rising",
+						number: 2,
+						url: "/fixture/c2",
 						sourceName: "FIXTURE_LOCAL"
 					)
 					let fixtureManga = Manga(
@@ -61,11 +70,11 @@ struct KotatsuApp: App {
 						state: .ongoing,
 						authors: ["Fixture Author"],
 						description: "Deterministic UI test fixture manga.",
-						chapters: [fixtureChapter],
+						chapters: [fixtureChapter, fixtureChapter2],
 						sourceName: "FIXTURE_LOCAL"
 					)
 					try await initialized.mangaStore.upsertMangaWithTags(fixtureManga)
-					try await initialized.chaptersStore.replaceDomainChapters(mangaId: fixtureManga.id, chapters: [fixtureChapter])
+					try await initialized.chaptersStore.replaceDomainChapters(mangaId: fixtureManga.id, chapters: [fixtureChapter, fixtureChapter2])
 					let categories = try await initialized.favouritesStore.getCategories(includeHidden: false)
 					let targetCategoryId = categories.first?.categoryId ?? 1
 					try await initialized.favouritesStore.setCategories(mangaId: fixtureManga.id, categoryIds: [targetCategoryId])
@@ -82,4 +91,42 @@ struct KotatsuApp: App {
 			initError = error
 		}
 	}
+}
+
+private final class FixtureLocalParser: MangaParserProtocol, @unchecked Sendable {
+	let source = MangaSource(
+		name: "FIXTURE_LOCAL",
+		title: "Fixture Local",
+		locale: "en",
+		contentType: .manga,
+		domains: ["example.invalid"],
+		isBroken: false
+	)
+	let filterCapabilities = MangaListFilterCapabilities()
+	let availableSortOrders: [SortOrder] = [.popularity]
+
+	private static let onePixelPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aW1sAAAAASUVORK5CYII=")!
+
+	func getList(offset: Int, order: SortOrder, filter: MangaListFilter?) async throws -> [Manga] { [] }
+
+	func getDetails(manga: Manga) async throws -> Manga { manga }
+
+	func getPages(chapter: MangaChapter) async throws -> [MangaPage] {
+		let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kotatsu-uitest-pages", isDirectory: true)
+		try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+		return try (0..<3).map { idx in
+			let fileURL = dir.appendingPathComponent("ch_\(chapter.id)_p\(idx).png")
+			if !FileManager.default.fileExists(atPath: fileURL.path) {
+				try Self.onePixelPNG.write(to: fileURL, options: .atomic)
+			}
+			return MangaPage(
+				id: Int64(chapter.id * 10 + Int64(idx)),
+				url: fileURL.absoluteString,
+				preview: nil,
+				sourceName: source.name
+			)
+		}
+	}
+
+	func getFilterOptions() async throws -> MangaListFilterOptions { MangaListFilterOptions() }
 }
