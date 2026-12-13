@@ -37,17 +37,22 @@ public struct ReaderView: View {
 				if viewModel.settingsSnapshot.showPageNumbers && !viewModel.isToolbarVisible && !viewModel.pages.isEmpty {
 					VStack {
 						Spacer()
-						Text("\(viewModel.currentPageIndex + 1) / \(viewModel.pages.count)")
-							.font(AppTypography.micro)
-							.monospacedDigit()
-							.padding(.horizontal, 10)
-							.padding(.vertical, 4)
-							.foregroundStyle(AppTheme.textPrimary)
-							.background(AppTheme.backgroundPrimary.opacity(0.85))
-							.clipShape(RoundedRectangle(cornerRadius: 4))
-							.padding(.bottom, AppSpacing.sm)
+						Button {
+							viewModel.isToolbarVisible.toggle()
+						} label: {
+							Text("\(viewModel.currentPageIndex + 1) / \(viewModel.pages.count)")
+								.font(AppTypography.micro)
+								.monospacedDigit()
+								.padding(.horizontal, 10)
+								.padding(.vertical, 4)
+								.foregroundStyle(AppTheme.textPrimary)
+								.background(AppTheme.backgroundPrimary.opacity(0.85))
+								.clipShape(RoundedRectangle(cornerRadius: 4))
+								.padding(.bottom, AppSpacing.sm)
+						}
+						.buttonStyle(.plain)
+						.accessibilityIdentifier("reader.pagePill")
 					}
-					.allowsHitTesting(false)
 				}
 
 				if viewModel.eraseMaskManager.isScribbleMode {

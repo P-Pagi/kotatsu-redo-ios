@@ -126,12 +126,12 @@ final class KotatsuUITests: XCTestCase {
 		app.swipeLeft()
 		XCTAssertTrue(app.staticTexts["2 / 3"].waitForExistence(timeout: 5), "Swiping left should advance to page 2 / 3")
 
-		// Tap center of Reader scrollView to toggle Reader toolbar & progress slider
-		let readerScroll = app.scrollViews.firstMatch
-		XCTAssertTrue(readerScroll.waitForExistence(timeout: 5))
-		readerScroll.tap()
+		// Tap the bottom page pill to toggle Reader toolbar & progress slider
+		let pagePill = app.buttons["reader.pagePill"]
+		XCTAssertTrue(pagePill.waitForExistence(timeout: 5), "Reader page pill should exist")
+		pagePill.tap()
 		let closeBtn = app.buttons["reader.closeButton"]
-		XCTAssertTrue(closeBtn.waitForExistence(timeout: 5), "Center tap should reveal Reader toolbar and closeButton")
+		XCTAssertTrue(closeBtn.waitForExistence(timeout: 5), "Tapping page pill should reveal Reader toolbar and closeButton")
 
 		// Switch to next chapter via toolbar button
 		let nextChapterBtn = app.buttons["reader.nextChapterButton"]
