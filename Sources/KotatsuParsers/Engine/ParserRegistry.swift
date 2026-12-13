@@ -5,7 +5,11 @@ public actor ParserRegistryActor {
 	private var parsers: [String: any MangaParserProtocol] = [:]
 	private let logger = AppLogger(subsystem: .parsers, category: "ParserRegistry")
 
-	public init() {}
+	public init(initialParsers: [any MangaParserProtocol] = []) {
+		for parser in initialParsers {
+			parsers[parser.source.name] = parser
+		}
+	}
 
 	public func register(_ parser: any MangaParserProtocol) {
 		parsers[parser.source.name] = parser

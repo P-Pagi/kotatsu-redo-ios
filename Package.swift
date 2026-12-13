@@ -112,7 +112,7 @@ let package = Package(
 		),
 		.testTarget(
 			name: "KotatsuParsersTests",
-			dependencies: ["KotatsuParsers", "KotatsuNetwork", "KotatsuDatabase", "KotatsuCore"]
+			dependencies: ["KotatsuParsers", "KotatsuReader", "KotatsuNetwork", "KotatsuDatabase", "KotatsuCore"]
 		),
 		.testTarget(
 			name: "KotatsuFeaturesTests",

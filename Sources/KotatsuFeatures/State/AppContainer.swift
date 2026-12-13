@@ -132,7 +132,7 @@ public final class AppContainer {
 
 		let loaderContext = MangaLoaderContextImpl(httpClient: httpClient)
 		self.loaderContext = loaderContext
-		let registry = ParserRegistryActor()
+		let registry = ParserRegistryActor(initialParsers: [ShinigamiParser(loaderContext: loaderContext)])
 		self.parserRegistry = registry
 		let probeRecorder = SourceProbeRecorder(store: communityStatsStore)
 		self.probeRecorder = probeRecorder
