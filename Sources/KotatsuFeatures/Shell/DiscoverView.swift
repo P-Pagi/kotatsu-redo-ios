@@ -223,39 +223,43 @@ public struct DiscoverView: View {
 				}
 
 				ForEach(viewModel.sources) { info in
-					HStack(spacing: AppSpacing.sm) {
-						VStack(alignment: .leading, spacing: 4) {
-							Text(info.source.title)
-								.font(AppTypography.bodyMedium)
-								.foregroundStyle(AppTheme.textPrimary)
-							HStack(spacing: 6) {
-								Text(info.source.localeIdentifier.uppercased())
-									.font(AppTypography.micro)
-									.padding(.horizontal, 6)
-									.padding(.vertical, 2)
-									.background(AppTheme.backgroundSecondary)
-									.clipShape(RoundedRectangle(cornerRadius: 4))
-								Text(info.source.contentType.rawValue.capitalized)
-									.font(AppTypography.micro)
-									.foregroundStyle(AppTheme.textSecondary)
-							}
-						}
-						Spacer()
-						AppButton("Browse", variant: .primary) {
-							Task { await viewModel.enableAndSelectSource(info) }
-						}
-					}
-					.padding(AppSpacing.md)
-					.background(AppTheme.backgroundSecondary)
-					.overlay(
-						RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusMedium)
-							.stroke(AppTheme.separator, lineWidth: 1)
-					)
-					.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusMedium))
+					sourceOnboardingCard(info)
 				}
 			}
 			.padding(AppSpacing.md)
 		}
+	}
+
+	private func sourceOnboardingCard(_ info: MangaSourceInfo) -> some View {
+		HStack(spacing: AppSpacing.sm) {
+			VStack(alignment: .leading, spacing: 4) {
+				Text(info.source.title)
+					.font(AppTypography.bodyMedium)
+					.foregroundStyle(AppTheme.textPrimary)
+				HStack(spacing: 6) {
+					Text(info.source.localeIdentifier.uppercased())
+						.font(AppTypography.micro)
+						.padding(.horizontal, 6)
+						.padding(.vertical, 2)
+						.background(AppTheme.backgroundSecondary)
+						.clipShape(RoundedRectangle(cornerRadius: 4))
+					Text(info.source.contentType.rawValue.capitalized)
+						.font(AppTypography.micro)
+						.foregroundStyle(AppTheme.textSecondary)
+				}
+			}
+			Spacer()
+			AppButton("Browse", variant: .primary) {
+				Task { await viewModel.enableAndSelectSource(info) }
+			}
+		}
+		.padding(AppSpacing.md)
+		.background(AppTheme.backgroundSecondary)
+		.overlay(
+			RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusMedium)
+				.stroke(AppTheme.separator, lineWidth: 1)
+		)
+		.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusMedium))
 	}
 }
 
@@ -274,49 +278,7 @@ private struct SourcePickerSheet: View {
 			List {
 				Section("Available Sources") {
 					ForEach(sources) { info in
-						HStack(spacing: AppSpacing.sm) {
-							Button {
-								onSelect(info)
-							} label: {
-								HStack {
-									VStack(alignment: .leading, spacing: 2) {
-										Text(info.source.title)
-											.font(AppTypography.bodyMedium)
-											.foregroundStyle(AppTheme.textPrimary)
-										let customDomain = SourceSettings(sourceName: info.source.name).domain
-										Text(customDomain?.isEmpty == false ? "Domain: \(customDomain!)" : "Language: \(info.source.localeIdentifier.uppercased())")
-											.font(AppTypography.micro)
-											.foregroundStyle(AppTheme.textSecondary)
-									}
-									Spacer()
-									if info.source.name == selectedSourceName {
-										Image(systemName: "checkmark")
-											.font(.system(size: 13, weight: .semibold))
-											.foregroundStyle(AppTheme.accentInk)
-									}
-								}
-							}
-							.buttonStyle(.plain)
-
-							Button {
-								domainDraft = SourceSettings(sourceName: info.source.name).domain ?? ""
-								editingSource = info
-							} label: {
-								Image(systemName: "globe")
-									.font(.system(size: 14))
-									.foregroundStyle(AppTheme.textSecondary)
-							}
-							.buttonStyle(.plain)
-
-							Toggle(
-								"",
-								isOn: Binding(
-									get: { info.isEnabled },
-									set: { onToggle(info, $0) }
-								)
-							)
-							.labelsHidden()
-						}
+						sourceRow(info)
 					}
 				}
 			}
@@ -355,6 +317,56 @@ private struct SourcePickerSheet: View {
 			} message: {
 				Text("Ubah domain jika situs sumber mengganti alamatnya.")
 			}
+		}
+	}
+
+	private func sourceRow(_ info: MangaSourceInfo) -> some View {
+		let customDomain = SourceSettings(sourceName: info.source.name).domain
+		let subtitle = (customDomain?.isEmpty == false)
+			? "Domain: \(customDomain!)"
+			: "Language: \(info.source.localeIdentifier.uppercased())"
+
+		return HStack(spacing: AppSpacing.sm) {
+			Button {
+				onSelect(info)
+			} label: {
+				HStack {
+					VStack(alignment: .leading, spacing: 2) {
+						Text(info.source.title)
+							.font(AppTypography.bodyMedium)
+							.foregroundStyle(AppTheme.textPrimary)
+						Text(subtitle)
+							.font(AppTypography.micro)
+							.foregroundStyle(AppTheme.textSecondary)
+					}
+					Spacer()
+					if info.source.name == selectedSourceName {
+						Image(systemName: "checkmark")
+							.font(.system(size: 13, weight: .semibold))
+							.foregroundStyle(AppTheme.accentInk)
+					}
+				}
+			}
+			.buttonStyle(.plain)
+
+			Button {
+				domainDraft = customDomain ?? ""
+				editingSource = info
+			} label: {
+				Image(systemName: "globe")
+					.font(.system(size: 14))
+					.foregroundStyle(AppTheme.textSecondary)
+			}
+			.buttonStyle(.plain)
+
+			Toggle(
+				"",
+				isOn: Binding(
+					get: { info.isEnabled },
+					set: { onToggle(info, $0) }
+				)
+			)
+			.labelsHidden()
 		}
 	}
 }
