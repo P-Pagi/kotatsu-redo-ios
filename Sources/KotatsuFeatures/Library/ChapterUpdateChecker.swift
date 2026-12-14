@@ -71,7 +71,7 @@ public actor ChapterUpdateChecker {
 	private func checkManga(_ manga: Manga, notify: Bool) async -> ChapterUpdateResult? {
 		let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
 		do {
-			let existingChapters = try await chaptersStore.fetchChapters(mangaId: manga.id)
+			let existingChapters = try await chaptersStore.findAll(mangaId: manga.id)
 			let existingIds = Set(existingChapters.map(\.chapterId))
 			let existingTrack = try await tracksStore.fetchTrack(mangaId: manga.id)
 
