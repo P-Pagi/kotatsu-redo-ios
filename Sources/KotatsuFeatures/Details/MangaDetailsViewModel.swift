@@ -24,6 +24,7 @@ public final class MangaDetailsViewModel {
 	private let bookmarksStore: any BookmarksStoreProtocol
 	private let downloadManager: DownloadManagerActor?
 	private let downloadStore: (any DownloadStoreProtocol)?
+	private let tracksStore: (any TracksStoreProtocol)?
 	private var loadTask: Task<Void, Never>?
 
 	public init(
@@ -33,7 +34,8 @@ public final class MangaDetailsViewModel {
 		favouritesStore: any FavouritesStoreProtocol,
 		bookmarksStore: any BookmarksStoreProtocol,
 		downloadManager: DownloadManagerActor? = nil,
-		downloadStore: (any DownloadStoreProtocol)? = nil
+		downloadStore: (any DownloadStoreProtocol)? = nil,
+		tracksStore: (any TracksStoreProtocol)? = nil
 	) {
 		self.mangaId = mangaId
 		self.detailsService = detailsService
@@ -42,6 +44,7 @@ public final class MangaDetailsViewModel {
 		self.bookmarksStore = bookmarksStore
 		self.downloadManager = downloadManager
 		self.downloadStore = downloadStore
+		self.tracksStore = tracksStore
 	}
 
 	public var branches: [String?] {
@@ -70,7 +73,8 @@ public final class MangaDetailsViewModel {
 
 		do {
 			categories = try await favouritesStore.getCategories(includeHidden: true)
-			if let downloads = try await downloadStore?.fetchForManga(mangaId: mangaId) {
+			try? await tracksStore?.clearNewChapters(mangaId: mangaId)
+			if let downloads = try? await downloadStore?.fetchForManga(mangaId: mangaId) {
 				downloadedChapterIds = Set(downloads.filter { $0.downloadStatus == .completed }.map(\.chapterId))
 			}
 		} catch {
@@ -116,6 +120,23 @@ public final class MangaDetailsViewModel {
 
 	public func toggleSortOrder() {
 		chaptersAscending.toggle()
+	}
+
+	public func refreshLocalState() async {
+		let history = await detailsService.fetchLocalHistory(mangaId: mangaId)
+		if let downloads = try? await downloadStore?.fetchForManga(mangaId: mangaId) {
+			downloadedChapterIds = Set(downloads.filter { $0.downloadStatus == .completed }.map(\.chapterId))
+		}
+		if let current = snapshot {
+			snapshot = MangaDetailsSnapshot(
+				manga: current.manga,
+				history: history,
+				favouriteCategoryIds: current.favouriteCategoryIds,
+				isBookmarked: current.isBookmarked,
+				isLoaded: current.isLoaded,
+				isSourceUnavailable: current.isSourceUnavailable
+			)
+		}
 	}
 
 	public func downloadAllDisplayedChapters() async {
@@ -196,5 +217,22 @@ public final class MangaDetailsViewModel {
 		} catch {
 			errorMessage = error.localizedDescription
 		}
+	}
+
+	public func markReadUpTo(_ chapter: MangaChapter) async {
+		guard let manga = snapshot?.manga else { return }
+		let ordered = ChapterListManager.organize(
+			chapters: manga.chapters ?? [],
+			selectedBranch: selectedBranch,
+			history: snapshot?.history,
+			ascending: true
+		).map(\.chapter)
+		try? await detailsService.markReadUpTo(manga: manga, chapter: chapter, ascendingChapters: ordered)
+		await refreshLocalState()
+	}
+
+	public func clearReadingHistory() async {
+		try? await detailsService.clearReadingHistory(mangaId: mangaId)
+		await refreshLocalState()
 	}
 }

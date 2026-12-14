@@ -23,6 +23,7 @@ public final class ReaderViewModel {
 	public private(set) var resolvedPreferences: ResolvedReaderPreferences
 	public var isLandscape: Bool = false
 	public var zoomCommand: ZoomCommand?
+	public var pageJumpRequest: (index: Int, token: UUID)?
 
 	public var isLoading: Bool = true
 	public var isToolbarVisible: Bool = false
@@ -232,7 +233,7 @@ public final class ReaderViewModel {
 					in: loadedPages,
 					preloadCount: settingsSnapshot.preloadCount
 				)
-				scheduleProgressSave()
+				await saveProgressImmediately()
 			} catch is CancellationError {
 				self.isLoading = false
 			} catch AppError.cancelled {
@@ -246,8 +247,11 @@ public final class ReaderViewModel {
 		await loadChapterTask?.value
 	}
 
-	public func loadImage(for page: ReaderPageItem) async throws -> UIImage {
-		let image = try await preloader.loadVisiblePage(page)
+	public func loadImage(
+		for page: ReaderPageItem,
+		onProgress: (@Sendable (Double) -> Void)? = nil
+	) async throws -> UIImage {
+		let image = try await preloader.loadVisiblePage(page, onProgress: onProgress)
 		if image.size.height > 0 {
 			let ratio = image.size.width / image.size.height
 			if pageAspectRatios[page.id] == nil {
@@ -284,6 +288,24 @@ public final class ReaderViewModel {
 		guard clamped != currentPageIndex else { return }
 		currentPageIndex = clamped
 		syncSpreadIndexToPage(clamped)
+		scheduleProgressSave()
+
+		Task {
+			await preloader.schedulePreload(
+				around: clamped,
+				in: pages,
+				preloadCount: settingsSnapshot.preloadCount
+			)
+		}
+	}
+
+	public func jumpToPage(_ pageIndex: Int) {
+		guard !eraseMaskManager.isScribbleMode else { return }
+		guard !pages.isEmpty else { return }
+		let clamped = min(max(0, pageIndex), pages.count - 1)
+		currentPageIndex = clamped
+		syncSpreadIndexToPage(clamped)
+		pageJumpRequest = (index: clamped, token: UUID())
 		scheduleProgressSave()
 
 		Task {
@@ -524,6 +546,8 @@ public final class ReaderViewModel {
 			previousPage()
 		case .nextPage:
 			nextPage()
+		case .scrollUp, .scrollDown:
+			break
 		case .previousChapter:
 			Task { await goToPreviousChapter() }
 		case .nextChapter:
@@ -609,5 +633,18 @@ public final class ReaderViewModel {
 				totalChapters: chapters.count
 			)
 		}
+	}
+
+	private func saveProgressImmediately() async {
+		guard let manga, let currentChapter, let chapterIndex = currentChapterIndex else { return }
+		await progressManager.scheduleSave(
+			manga: manga,
+			chapterId: currentChapter.id,
+			page: currentPageIndex,
+			totalPages: pages.count,
+			chapterIndex: chapterIndex,
+			totalChapters: chapters.count
+		)
+		await progressManager.flush(manga: manga)
 	}
 }

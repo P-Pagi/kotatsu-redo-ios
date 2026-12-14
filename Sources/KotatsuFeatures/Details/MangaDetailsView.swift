@@ -61,6 +61,11 @@ public struct MangaDetailsView: View {
 		.task {
 			await viewModel.load()
 		}
+		.onChange(of: router.presentedReader) { _, newValue in
+			if newValue == nil {
+				Task { await viewModel.refreshLocalState() }
+			}
+		}
 		.sheet(isPresented: $showCategorySheet) {
 			CategoryPickerSheet(
 				categories: viewModel.categories,
@@ -283,6 +288,15 @@ public struct MangaDetailsView: View {
 									Image(systemName: "checkmark.circle.fill")
 										.font(.system(size: 13))
 										.foregroundStyle(AppTheme.textSecondary)
+								} else {
+									Button {
+										Task { await viewModel.downloadChapter(item.chapter) }
+									} label: {
+										Image(systemName: "arrow.down.circle")
+											.font(.system(size: 14))
+											.foregroundStyle(AppTheme.textTertiary)
+									}
+									.buttonStyle(.plain)
 								}
 								if item.isCurrent {
 									Text("Current")
@@ -294,6 +308,21 @@ public struct MangaDetailsView: View {
 							.contentShape(Rectangle())
 						}
 						.buttonStyle(.plain)
+						.contextMenu {
+							if !viewModel.downloadedChapterIds.contains(item.id) {
+								Button("Download Chapter", systemImage: "arrow.down.circle") {
+									Task { await viewModel.downloadChapter(item.chapter) }
+								}
+							}
+							Button("Mark Read Up to Here", systemImage: "checkmark.circle") {
+								Task { await viewModel.markReadUpTo(item.chapter) }
+							}
+							if viewModel.snapshot?.history != nil {
+								Button("Reset Reading Progress", systemImage: "arrow.counterclockwise", role: .destructive) {
+									Task { await viewModel.clearReadingHistory() }
+								}
+							}
+						}
 
 						Rectangle()
 							.fill(AppTheme.separator)

@@ -4,6 +4,8 @@ import Foundation
 public enum TapAction: String, Codable, Sendable, CaseIterable {
 	case previousPage = "PREV_PAGE"
 	case nextPage = "NEXT_PAGE"
+	case scrollUp = "SCROLL_UP"
+	case scrollDown = "SCROLL_DOWN"
 	case previousChapter = "PREV_CHAPTER"
 	case nextChapter = "NEXT_CHAPTER"
 	case toggleToolbar = "TOGGLE_UI"
@@ -13,6 +15,8 @@ public enum TapAction: String, Codable, Sendable, CaseIterable {
 		switch self {
 		case .previousPage: return "Previous Page"
 		case .nextPage: return "Next Page"
+		case .scrollUp: return "Scroll Up"
+		case .scrollDown: return "Scroll Down"
 		case .previousChapter: return "Previous Chapter"
 		case .nextChapter: return "Next Chapter"
 		case .toggleToolbar: return "Toggle Controls"
@@ -68,6 +72,30 @@ public enum TapGridDispatcher {
 			return mode == .reversed ? .nextPage : .previousPage
 		case .right:
 			return mode == .reversed ? .previousPage : .nextPage
+		}
+	}
+
+	public static func resolveWebtoonAction(
+		normalizedPoint: CGPoint,
+		isZoomed: Bool,
+		isTapZonesEnabled: Bool,
+		edgeWidth: CGFloat,
+		centerAction: TapAction
+	) -> TapAction {
+		guard isTapZonesEnabled else {
+			return .toggleToolbar
+		}
+		if isZoomed {
+			return centerAction == .toggleToolbar ? .toggleToolbar : .none
+		}
+		let zone = region(forNormalizedX: normalizedPoint.x, edgeWidth: edgeWidth)
+		switch zone {
+		case .left:
+			return .scrollUp
+		case .right:
+			return .scrollDown
+		case .center:
+			return centerAction
 		}
 	}
 }

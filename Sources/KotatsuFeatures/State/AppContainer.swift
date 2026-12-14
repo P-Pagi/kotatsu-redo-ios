@@ -49,6 +49,8 @@ public final class AppContainer {
 	public let readerDescriptor: any ReaderEngineDescriptor
 	public let epubImportService: EPUBImportService
 	public let backupService: any BackupServiceProtocol
+	public let tracksStore: any TracksStoreProtocol
+	public let chapterUpdateChecker: ChapterUpdateChecker
 
 	public let appState: AppState
 	public let router: AppRouter
@@ -112,6 +114,8 @@ public final class AppContainer {
 		self.backgroundTaskStore = backgroundTaskStore
 		let localIndexStore = GRDBLocalIndexStore(database: mangaDB)
 		self.localIndexStore = localIndexStore
+		let tracksStore = TracksStore(database: mangaDB)
+		self.tracksStore = tracksStore
 		self.communityStore = GRDBCommunityStore(database: communityDB)
 		let communityStatsStore = GRDBCommunityStatsStore(database: communityDB)
 		self.communityStatsStore = communityStatsStore
@@ -138,7 +142,14 @@ public final class AppContainer {
 
 		let loaderContext = MangaLoaderContextImpl(httpClient: httpClient)
 		self.loaderContext = loaderContext
-		let registry = ParserRegistryActor(initialParsers: [ShinigamiParser(loaderContext: loaderContext)])
+		let registry = ParserRegistryActor(
+			initialParsers: [
+				ShinigamiParser(loaderContext: loaderContext),
+				KomikuParser(loaderContext: loaderContext),
+				KiryuuParser(loaderContext: loaderContext),
+				MangaDexParser(loaderContext: loaderContext),
+			]
+		)
 		self.parserRegistry = registry
 		let probeRecorder = SourceProbeRecorder(store: communityStatsStore)
 		self.probeRecorder = probeRecorder
@@ -200,6 +211,13 @@ public final class AppContainer {
 			databaseStore: GRDBBackupDatabaseStore(database: mangaDB),
 			storageManager: storage,
 			appSettings: settings
+		)
+		self.chapterUpdateChecker = ChapterUpdateChecker(
+			favouritesStore: favouritesStore,
+			chaptersStore: chaptersStore,
+			tracksStore: tracksStore,
+			mangaStore: mangaStore,
+			repositoryFactory: factory
 		)
 
 		logger.info("AppContainer initialized (inMemoryDatabase=\(inMemoryDatabase))")

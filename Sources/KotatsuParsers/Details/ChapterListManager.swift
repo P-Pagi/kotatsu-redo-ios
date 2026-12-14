@@ -61,7 +61,9 @@ public enum ChapterListManager {
 			let isCurrent = history?.chapterId == chapter.id
 			let isRead: Bool
 			if let currentIndex {
-				isRead = ascending ? (idx < currentIndex) : (idx > currentIndex)
+				let isBeforeCurrent = ascending ? (idx < currentIndex) : (idx > currentIndex)
+				let isCompletedLastChapter = isCurrent && (history?.percent ?? 0) >= 0.999
+				isRead = isBeforeCurrent || isCompletedLastChapter
 			} else {
 				isRead = false
 			}

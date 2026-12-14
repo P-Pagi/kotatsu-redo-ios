@@ -23,10 +23,12 @@ public struct ReaderPageCellView: View {
 	private let containerWidth: CGFloat
 	private let onSingleTap: ((CGPoint, Bool) -> Void)?
 	private let loadImage: (ReaderPageItem) async throws -> UIImage
+	private let loadImageWithProgress: ((ReaderPageItem, @escaping @Sendable (Double) -> Void) async throws -> UIImage)?
 
 	@State private var sourceImage: UIImage?
 	@State private var displayedImage: UIImage?
 	@State private var errorMessage: String?
+	@State private var loadProgress: Double = 0
 	@State private var retryTrigger = UUID()
 
 	public init(
@@ -48,7 +50,8 @@ public struct ReaderPageCellView: View {
 		fitWidthForWebtoon: Bool = false,
 		containerWidth: CGFloat = 0,
 		onSingleTap: ((CGPoint, Bool) -> Void)? = nil,
-		loadImage: @escaping (ReaderPageItem) async throws -> UIImage
+		loadImage: @escaping (ReaderPageItem) async throws -> UIImage,
+		loadImageWithProgress: ((ReaderPageItem, @escaping @Sendable (Double) -> Void) async throws -> UIImage)? = nil
 	) {
 		self.page = page
 		self.zoomMode = zoomMode
@@ -69,6 +72,7 @@ public struct ReaderPageCellView: View {
 		self.containerWidth = containerWidth
 		self.onSingleTap = onSingleTap
 		self.loadImage = loadImage
+		self.loadImageWithProgress = loadImageWithProgress
 	}
 
 	public var body: some View {
@@ -133,12 +137,10 @@ public struct ReaderPageCellView: View {
 				.frame(minHeight: fitWidthForWebtoon ? 280 : nil)
 				.frame(maxWidth: .infinity, maxHeight: fitWidthForWebtoon ? nil : .infinity)
 			} else {
-				VStack(spacing: AppSpacing.xs) {
-					ProgressView()
-					Text("Page \(page.index + 1)")
-						.font(AppTypography.micro)
-						.foregroundStyle(AppTheme.textTertiary)
-				}
+				PageLoadingProgressView(
+					progress: loadProgress,
+					pageNumber: page.index + 1
+				)
 				.frame(minHeight: fitWidthForWebtoon ? 320 : nil)
 				.frame(maxWidth: .infinity, maxHeight: fitWidthForWebtoon ? nil : .infinity)
 			}
@@ -156,9 +158,21 @@ public struct ReaderPageCellView: View {
 		sourceImage = nil
 		displayedImage = nil
 		errorMessage = nil
+		loadProgress = 0
 		do {
-			let loaded = try await loadImage(page)
+			let loaded: UIImage
+			if let loadImageWithProgress {
+				loaded = try await loadImageWithProgress(page) { fraction in
+					Task { @MainActor in
+						loadProgress = max(loadProgress, min(1.0, fraction))
+					}
+				}
+			} else {
+				loaded = try await loadImage(page)
+				loadProgress = 1.0
+			}
 			if !Task.isCancelled {
+				loadProgress = 1.0
 				sourceImage = loaded
 				await applyFilter()
 			}
@@ -607,6 +621,57 @@ public struct ZoomableImageScrollView: UIViewRepresentable {
 			case .reset:
 				container.setZoomScale(1.0, animated: true)
 			}
+		}
+	}
+}
+
+private struct PageLoadingProgressView: View {
+	let progress: Double
+	let pageNumber: Int
+
+	@State private var isSpinning = false
+
+	var body: some View {
+		let clamped = min(max(0, progress), 1)
+		let percent = Int((clamped * 100).rounded())
+		VStack(spacing: AppSpacing.xs) {
+			ZStack {
+				Circle()
+					.stroke(AppTheme.separator, lineWidth: 3.5)
+					.frame(width: 52, height: 52)
+
+				if clamped > 0.01 {
+					Circle()
+						.trim(from: 0, to: CGFloat(clamped))
+						.stroke(
+							AppTheme.accentInk,
+							style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+						)
+						.frame(width: 52, height: 52)
+						.rotationEffect(.degrees(-90))
+						.animation(.easeOut(duration: 0.15), value: clamped)
+				} else {
+					Circle()
+						.trim(from: 0.1, to: 0.75)
+						.stroke(
+							AppTheme.accentInk,
+							style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+						)
+						.frame(width: 52, height: 52)
+						.rotationEffect(.degrees(isSpinning ? 360 : 0))
+						.animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: isSpinning)
+						.onAppear { isSpinning = true }
+				}
+
+				Text("\(percent)%")
+					.font(AppTypography.micro)
+					.monospacedDigit()
+					.foregroundStyle(AppTheme.textPrimary)
+			}
+
+			Text("Page \(pageNumber)")
+				.font(AppTypography.micro)
+				.foregroundStyle(AppTheme.textTertiary)
 		}
 	}
 }

@@ -157,4 +157,46 @@ public final class MangaDetailsService: Sendable {
 			}
 		}
 	}
+
+	public func fetchLocalHistory(mangaId: Int64) async -> MangaHistory? {
+		guard let record = try? await historyStore.find(mangaId: mangaId) else { return nil }
+		return MangaHistory(
+			createdAt: record.createdAt,
+			updatedAt: record.updatedAt,
+			chapterId: record.chapterId,
+			page: record.page,
+			scroll: record.scroll,
+			percent: record.percent,
+			chaptersCount: record.chapters
+		)
+	}
+
+	public func markReadUpTo(
+		manga: Manga,
+		chapter: MangaChapter,
+		ascendingChapters: [MangaChapter]
+	) async throws {
+		try await mangaStore.upsertMangaWithTags(manga)
+		let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+		let existing = try? await historyStore.find(mangaId: manga.id)
+		let idx = ascendingChapters.firstIndex(where: { $0.id == chapter.id }) ?? 0
+		let total = max(1, ascendingChapters.count)
+		let percent = min(1.0, max(0.0, Float(idx + 1) / Float(total)))
+		let record = HistoryRecord(
+			mangaId: manga.id,
+			createdAt: existing?.createdAt ?? nowMs,
+			updatedAt: nowMs,
+			chapterId: chapter.id,
+			page: 0,
+			scroll: 0,
+			percent: percent,
+			deletedAt: 0,
+			chapters: total
+		)
+		try await historyStore.upsert(record)
+	}
+
+	public func clearReadingHistory(mangaId: Int64) async throws {
+		try await historyStore.delete(mangaId: mangaId)
+	}
 }

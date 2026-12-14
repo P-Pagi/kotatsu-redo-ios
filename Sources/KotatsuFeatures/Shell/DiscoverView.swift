@@ -5,6 +5,7 @@ import KotatsuNetwork
 public struct DiscoverView: View {
 	@State private var viewModel: DiscoverViewModel
 	@State private var showFilterSheet = false
+	@State private var showSourcesSheet = false
 	private let router: AppRouter
 	private let imageLoader: any ImageLoading
 
@@ -48,7 +49,7 @@ public struct DiscoverView: View {
 				}
 			}
 
-			if !viewModel.sources.isEmpty {
+			if !viewModel.enabledSources.isEmpty {
 				sourceStrip
 			}
 
@@ -65,13 +66,29 @@ public struct DiscoverView: View {
 				viewModel.applyFilterState(updated)
 			}
 		}
+		.sheet(isPresented: $showSourcesSheet) {
+			SourcePickerSheet(
+				sources: viewModel.sources,
+				selectedSourceName: viewModel.selectedSource?.source.name,
+				onToggle: { info, enabled in
+					Task { await viewModel.setSourceEnabled(info, enabled: enabled) }
+				},
+				onSelect: { info in
+					showSourcesSheet = false
+					Task { await viewModel.enableAndSelectSource(info) }
+				},
+				onSaveDomain: { sourceName, domain in
+					Task { await viewModel.setCustomDomain(domain, for: sourceName) }
+				}
+			)
+		}
 	}
 
 	private var sourceStrip: some View {
 		VStack(spacing: 0) {
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: AppSpacing.xs) {
-					ForEach(viewModel.sources) { info in
+					ForEach(viewModel.enabledSources) { info in
 						let isSelected = info.source.name == viewModel.selectedSource?.source.name
 						Button {
 							Task { await viewModel.selectSource(info) }
@@ -90,6 +107,27 @@ public struct DiscoverView: View {
 						}
 						.buttonStyle(.plain)
 					}
+
+					Button {
+						showSourcesSheet = true
+					} label: {
+						HStack(spacing: 4) {
+							Image(systemName: "plus")
+								.font(.system(size: 11, weight: .semibold))
+							Text("Sources")
+								.font(AppTypography.caption)
+						}
+						.padding(.horizontal, AppSpacing.sm)
+						.padding(.vertical, 6)
+						.foregroundStyle(AppTheme.textSecondary)
+						.background(AppTheme.backgroundSecondary)
+						.overlay(
+							RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall)
+								.stroke(AppTheme.separator, lineWidth: 1)
+						)
+						.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall))
+					}
+					.buttonStyle(.plain)
 				}
 				.padding(.horizontal, AppSpacing.md)
 				.padding(.vertical, AppSpacing.xs)
@@ -112,6 +150,8 @@ public struct DiscoverView: View {
 			) {
 				router.push(.search(query: nil))
 			}
+		} else if viewModel.selectedSource == nil && !viewModel.isLoading {
+			sourceOnboardingPicker
 		} else if viewModel.isLoading && viewModel.items.isEmpty {
 			LoadingView(message: "Loading catalog...")
 		} else if let error = viewModel.errorMessage, viewModel.items.isEmpty {
@@ -166,6 +206,154 @@ public struct DiscoverView: View {
 			}
 			.refreshable {
 				await viewModel.refresh()
+			}
+		}
+	}
+
+	private var sourceOnboardingPicker: some View {
+		ScrollView {
+			VStack(alignment: .leading, spacing: AppSpacing.md) {
+				VStack(alignment: .leading, spacing: 6) {
+					Text("Choose a Manga Source")
+						.font(AppTypography.sectionTitle)
+						.foregroundStyle(AppTheme.textPrimary)
+					Text("Select a source below to enable and browse its catalog. You can enable multiple sources anytime.")
+						.font(AppTypography.caption)
+						.foregroundStyle(AppTheme.textSecondary)
+				}
+
+				ForEach(viewModel.sources) { info in
+					HStack(spacing: AppSpacing.sm) {
+						VStack(alignment: .leading, spacing: 4) {
+							Text(info.source.title)
+								.font(AppTypography.bodyMedium)
+								.foregroundStyle(AppTheme.textPrimary)
+							HStack(spacing: 6) {
+								Text(info.source.localeIdentifier.uppercased())
+									.font(AppTypography.micro)
+									.padding(.horizontal, 6)
+									.padding(.vertical, 2)
+									.background(AppTheme.backgroundSecondary)
+									.clipShape(RoundedRectangle(cornerRadius: 4))
+								Text(info.source.contentType.rawValue.capitalized)
+									.font(AppTypography.micro)
+									.foregroundStyle(AppTheme.textSecondary)
+							}
+						}
+						Spacer()
+						AppButton("Browse", variant: .primary) {
+							Task { await viewModel.enableAndSelectSource(info) }
+						}
+					}
+					.padding(AppSpacing.md)
+					.background(AppTheme.backgroundSecondary)
+					.overlay(
+						RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusMedium)
+							.stroke(AppTheme.separator, lineWidth: 1)
+					)
+					.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusMedium))
+				}
+			}
+			.padding(AppSpacing.md)
+		}
+	}
+}
+
+private struct SourcePickerSheet: View {
+	let sources: [MangaSourceInfo]
+	let selectedSourceName: String?
+	let onToggle: (MangaSourceInfo, Bool) -> Void
+	let onSelect: (MangaSourceInfo) -> Void
+	let onSaveDomain: (String, String) -> Void
+	@Environment(\.dismiss) private var dismiss
+	@State private var editingSource: MangaSourceInfo?
+	@State private var domainDraft: String = ""
+
+	var body: some View {
+		NavigationStack {
+			List {
+				Section("Available Sources") {
+					ForEach(sources) { info in
+						HStack(spacing: AppSpacing.sm) {
+							Button {
+								onSelect(info)
+							} label: {
+								HStack {
+									VStack(alignment: .leading, spacing: 2) {
+										Text(info.source.title)
+											.font(AppTypography.bodyMedium)
+											.foregroundStyle(AppTheme.textPrimary)
+										let customDomain = SourceSettings(sourceName: info.source.name).domain
+										Text(customDomain?.isEmpty == false ? "Domain: \(customDomain!)" : "Language: \(info.source.localeIdentifier.uppercased())")
+											.font(AppTypography.micro)
+											.foregroundStyle(AppTheme.textSecondary)
+									}
+									Spacer()
+									if info.source.name == selectedSourceName {
+										Image(systemName: "checkmark")
+											.font(.system(size: 13, weight: .semibold))
+											.foregroundStyle(AppTheme.accentInk)
+									}
+								}
+							}
+							.buttonStyle(.plain)
+
+							Button {
+								domainDraft = SourceSettings(sourceName: info.source.name).domain ?? ""
+								editingSource = info
+							} label: {
+								Image(systemName: "globe")
+									.font(.system(size: 14))
+									.foregroundStyle(AppTheme.textSecondary)
+							}
+							.buttonStyle(.plain)
+
+							Toggle(
+								"",
+								isOn: Binding(
+									get: { info.isEnabled },
+									set: { onToggle(info, $0) }
+								)
+							)
+							.labelsHidden()
+						}
+					}
+				}
+			}
+			.navigationTitle("Manage Sources")
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar {
+				ToolbarItem(placement: .confirmationAction) {
+					Button("Done") { dismiss() }
+				}
+			}
+			.alert(
+				"Custom Domain (\(editingSource?.source.title ?? ""))",
+				isPresented: Binding(
+					get: { editingSource != nil },
+					set: { if !$0 { editingSource = nil } }
+				)
+			) {
+				TextField("contoh: komiku.org (kosongkan = default)", text: $domainDraft)
+					.textInputAutocapitalization(.never)
+					.autocorrectionDisabled()
+				Button("Save") {
+					if let target = editingSource {
+						onSaveDomain(target.source.name, domainDraft)
+					}
+					editingSource = nil
+				}
+				Button("Reset Default", role: .destructive) {
+					if let target = editingSource {
+						onSaveDomain(target.source.name, "")
+					}
+					editingSource = nil
+				}
+				Button("Cancel", role: .cancel) {
+					editingSource = nil
+				}
+			} message: {
+				Text("Ubah domain jika situs sumber mengganti alamatnya.")
 			}
 		}
 	}

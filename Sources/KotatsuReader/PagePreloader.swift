@@ -18,9 +18,12 @@ public actor PagePreloader {
 		self.imageLoader = imageLoader
 	}
 
-	public func loadVisiblePage(_ item: ReaderPageItem) async throws -> UIImage {
+	public func loadVisiblePage(
+		_ item: ReaderPageItem,
+		onProgress: (@Sendable (Double) -> Void)? = nil
+	) async throws -> UIImage {
 		let url = try await pageRepository.resolveImageURL(for: item)
-		return try await imageLoader.loadImage(from: url, sourceName: item.page.sourceName)
+		return try await imageLoader.loadImage(from: url, sourceName: item.page.sourceName, onProgress: onProgress)
 	}
 
 	public func schedulePreload(

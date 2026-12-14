@@ -4,6 +4,7 @@ import KotatsuCore
 
 public protocol HTTPClientProtocol: Sendable {
 	func execute(_ descriptor: HTTPRequestDescriptor) async throws -> HTTPResponse
+	func executeWithProgress(_ descriptor: HTTPRequestDescriptor, onProgress: @escaping @Sendable (Double) -> Void) async throws -> HTTPResponse
 	func get(_ url: URL, queryItems: [URLQueryItem], headers: [String: String], sourceName: String?) async throws -> HTTPResponse
 	func post(_ url: URL, headers: [String: String], body: Data?, sourceName: String?) async throws -> HTTPResponse
 	func head(_ url: URL, headers: [String: String], sourceName: String?) async throws -> HTTPResponse
@@ -11,6 +12,16 @@ public protocol HTTPClientProtocol: Sendable {
 }
 
 public extension HTTPClientProtocol {
+	func executeWithProgress(
+		_ descriptor: HTTPRequestDescriptor,
+		onProgress: @escaping @Sendable (Double) -> Void
+	) async throws -> HTTPResponse {
+		onProgress(0.05)
+		let response = try await execute(descriptor)
+		onProgress(1.0)
+		return response
+	}
+
 	func get(
 		_ url: URL,
 		queryItems: [URLQueryItem] = [],
@@ -187,6 +198,121 @@ public final class URLSessionHTTPClient: HTTPClientProtocol, Sendable {
 			try await securityValidator.validateURL(url)
 		}
 		return try await performDataTask(for: request, securityPolicy: .parserRestricted)
+	}
+
+	public func executeWithProgress(
+		_ descriptor: HTTPRequestDescriptor,
+		onProgress: @escaping @Sendable (Double) -> Void
+	) async throws -> HTTPResponse {
+		if descriptor.securityPolicy == .parserRestricted {
+			try await securityValidator.validateURL(descriptor.url)
+		}
+		var request = try descriptor.buildURLRequest()
+		headersInterceptor.apply(to: &request, sourceName: descriptor.sourceName)
+
+		var lastError: Error?
+		for attempt in 1...retryPolicy.maxAttempts {
+			do {
+				let (data, httpResponse) = try await performDataTaskWithProgress(
+					for: request,
+					securityPolicy: descriptor.securityPolicy,
+					onProgress: onProgress
+				)
+				let headers = normalizedHeaders(from: httpResponse)
+				let finalURL = httpResponse.url ?? request.url ?? descriptor.url
+
+				if CloudFlareResponseDetector.isCloudFlareChallenge(
+					statusCode: httpResponse.statusCode,
+					headers: headers,
+					body: data
+				) {
+					throw AppError.cloudFlareProtected(sourceName: descriptor.sourceName ?? finalURL.host ?? "unknown", url: finalURL)
+				}
+
+				if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
+					if let bodyStr = String(data: data.prefix(2048), encoding: .utf8),
+					   bodyStr.localizedCaseInsensitiveContains("login") && bodyStr.localizedCaseInsensitiveContains("password") {
+						throw AppError.authRequired(sourceName: descriptor.sourceName ?? finalURL.host ?? "unknown")
+					}
+				}
+
+				if !(200..<300).contains(httpResponse.statusCode) {
+					if retryPolicy.shouldRetry(statusCode: httpResponse.statusCode, attempt: attempt) {
+						let delay = retryPolicy.delay(forAttempt: attempt)
+						try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+						continue
+					}
+					throw AppError.network(underlying: "HTTP \(httpResponse.statusCode)", statusCode: httpResponse.statusCode)
+				}
+
+				onProgress(1.0)
+				return HTTPResponse(
+					statusCode: httpResponse.statusCode,
+					headers: headers,
+					data: data,
+					finalURL: finalURL
+				)
+			} catch let appError as AppError {
+				throw appError
+			} catch let urlError as URLSecurityError {
+				throw urlError.asAppError
+			} catch is CancellationError {
+				throw AppError.cancelled
+			} catch {
+				lastError = error
+				if retryPolicy.shouldRetry(error: error, attempt: attempt) {
+					let delay = retryPolicy.delay(forAttempt: attempt)
+					try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+					continue
+				}
+				throw mapURLError(error)
+			}
+		}
+
+		throw mapURLError(lastError ?? AppError.network(underlying: "Request failed", statusCode: nil))
+	}
+
+	private func performDataTaskWithProgress(
+		for request: URLRequest,
+		securityPolicy: RequestSecurityPolicy,
+		onProgress: @escaping @Sendable (Double) -> Void
+	) async throws -> (Data, HTTPURLResponse) {
+		let delegate: TaskRedirectSecurityDelegate? = (securityPolicy == .parserRestricted)
+			? TaskRedirectSecurityDelegate(initialURL: request.url, validator: securityValidator)
+			: nil
+		let box = ProgressTaskBox()
+
+		return try await withTaskCancellationHandler {
+			try await withCheckedThrowingContinuation { continuation in
+				let task = session.dataTask(with: request) { data, response, error in
+					box.invalidateObserver()
+					if let rejected = delegate?.rejectionError {
+						continuation.resume(throwing: rejected)
+						return
+					}
+					if let error {
+						continuation.resume(throwing: error)
+						return
+					}
+					guard let data, let httpResponse = response as? HTTPURLResponse else {
+						continuation.resume(throwing: AppError.network(underlying: "Invalid HTTP response", statusCode: nil))
+						return
+					}
+					continuation.resume(returning: (data, httpResponse))
+				}
+				task.delegate = delegate
+				let observation = task.progress.observe(\.fractionCompleted, options: [.new]) { progress, _ in
+					let fraction = progress.fractionCompleted
+					if fraction.isFinite && fraction > 0 {
+						onProgress(min(max(0, fraction), 0.99))
+					}
+				}
+				box.set(task: task, observation: observation)
+				task.resume()
+			}
+		} onCancel: {
+			box.cancel()
+		}
 	}
 
 	private func performDataTask(
@@ -379,5 +505,41 @@ public actor StubHTTPClient: HTTPClientProtocol {
 			headerFields: response.headers
 		)!
 		return (response.data, http)
+	}
+}
+
+private final class ProgressTaskBox: @unchecked Sendable {
+	private let lock = NSLock()
+	private var task: URLSessionDataTask?
+	private var observation: NSKeyValueObservation?
+	private var cancelled = false
+
+	func set(task: URLSessionDataTask, observation: NSKeyValueObservation) {
+		var shouldCancel = false
+		lock.withLock {
+			self.task = task
+			self.observation = observation
+			shouldCancel = cancelled
+		}
+		if shouldCancel {
+			task.cancel()
+		}
+	}
+
+	func invalidateObserver() {
+		lock.withLock {
+			observation?.invalidate()
+			observation = nil
+		}
+	}
+
+	func cancel() {
+		let taskToCancel: URLSessionDataTask? = lock.withLock {
+			cancelled = true
+			observation?.invalidate()
+			observation = nil
+			return task
+		}
+		taskToCancel?.cancel()
 	}
 }

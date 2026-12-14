@@ -31,19 +31,70 @@ public final class DiscoverViewModel {
 		self.mangaStore = mangaStore
 	}
 
+	public var enabledSources: [MangaSourceInfo] {
+		sources.filter(\.isEnabled)
+	}
+
 	public func loadSources() async {
 		do {
 			try await sourcesRepository.syncRegisteredSources()
 			let all = try await sourcesRepository.getAllSourcesInfo()
 			self.sources = all
 			if selectedSource == nil {
-				selectedSource = all.first(where: \.isEnabled) ?? all.first
+				selectedSource = all.first(where: \.isEnabled)
 			}
 			if let selectedSource {
 				await selectSource(selectedSource)
 			}
 		} catch {
 			errorMessage = error.localizedDescription
+		}
+	}
+
+	public func setSourceEnabled(_ info: MangaSourceInfo, enabled: Bool) async {
+		do {
+			try await sourcesRepository.setEnabled(info.source.name, enabled: enabled)
+			let all = try await sourcesRepository.getAllSourcesInfo()
+			self.sources = all
+			if !enabled, selectedSource?.source.name == info.source.name {
+				selectedSource = all.first(where: \.isEnabled)
+				items = []
+				if let next = selectedSource {
+					await selectSource(next)
+				}
+			} else if enabled, selectedSource == nil,
+			          let updated = all.first(where: { $0.source.name == info.source.name }) {
+				await selectSource(updated)
+			}
+		} catch {
+			errorMessage = error.localizedDescription
+		}
+	}
+
+	public func enableAndSelectSource(_ info: MangaSourceInfo) async {
+		do {
+			if !info.isEnabled {
+				try await sourcesRepository.setEnabled(info.source.name, enabled: true)
+			}
+			let all = try await sourcesRepository.getAllSourcesInfo()
+			self.sources = all
+			if let updated = all.first(where: { $0.source.name == info.source.name }) {
+				await selectSource(updated)
+			}
+		} catch {
+			errorMessage = error.localizedDescription
+		}
+	}
+
+	public func currentDomain(for sourceName: String) async -> String {
+		await sourcesRepository.getBaseURL(for: sourceName) ?? ""
+	}
+
+	public func setCustomDomain(_ domain: String, for sourceName: String) async {
+		let trimmed = domain.trimmingCharacters(in: .whitespacesAndNewlines)
+		await sourcesRepository.setCustomDomain(sourceName, domain: trimmed.isEmpty ? nil : trimmed)
+		if selectedSource?.source.name == sourceName {
+			await refresh()
 		}
 	}
 

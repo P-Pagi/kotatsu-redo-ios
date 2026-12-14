@@ -5,6 +5,7 @@ import KotatsuNetwork
 
 public struct LibraryGridView: View {
 	private let entries: [LibraryMangaEntry]
+	private let newChaptersByManga: [Int64: Int]
 	private let imageLoader: any ImageLoading
 	private let onOpenDetails: (Int64) -> Void
 	private let onContinueReading: (Int64) -> Void
@@ -12,12 +13,14 @@ public struct LibraryGridView: View {
 
 	public init(
 		entries: [LibraryMangaEntry],
+		newChaptersByManga: [Int64: Int] = [:],
 		imageLoader: any ImageLoading,
 		onOpenDetails: @escaping (Int64) -> Void,
 		onContinueReading: @escaping (Int64) -> Void,
 		onRemove: @escaping (Int64) -> Void
 	) {
 		self.entries = entries
+		self.newChaptersByManga = newChaptersByManga
 		self.imageLoader = imageLoader
 		self.onOpenDetails = onOpenDetails
 		self.onContinueReading = onContinueReading
@@ -41,6 +44,24 @@ public struct LibraryGridView: View {
 									sourceName: entry.manga.sourceName,
 									imageLoader: imageLoader
 								)
+
+								if let newCount = newChaptersByManga[entry.manga.id], newCount > 0 {
+									VStack {
+										HStack {
+											Spacer()
+											Text("+\(newCount)")
+												.font(AppTypography.micro)
+												.fontWeight(.semibold)
+												.padding(.horizontal, 6)
+												.padding(.vertical, 2)
+												.foregroundStyle(.white)
+												.background(Color.blue)
+												.clipShape(RoundedRectangle(cornerRadius: 4))
+												.padding(5)
+										}
+										Spacer()
+									}
+								}
 
 								if entry.downloadedChaptersCount > 0 {
 									Text("\(entry.downloadedChaptersCount) DL")
@@ -85,6 +106,7 @@ public struct LibraryGridView: View {
 
 public struct LibraryListView: View {
 	private let entries: [LibraryMangaEntry]
+	private let newChaptersByManga: [Int64: Int]
 	private let imageLoader: any ImageLoading
 	private let onOpenDetails: (Int64) -> Void
 	private let onContinueReading: (Int64) -> Void
@@ -92,12 +114,14 @@ public struct LibraryListView: View {
 
 	public init(
 		entries: [LibraryMangaEntry],
+		newChaptersByManga: [Int64: Int] = [:],
 		imageLoader: any ImageLoading,
 		onOpenDetails: @escaping (Int64) -> Void,
 		onContinueReading: @escaping (Int64) -> Void,
 		onRemove: @escaping (Int64) -> Void
 	) {
 		self.entries = entries
+		self.newChaptersByManga = newChaptersByManga
 		self.imageLoader = imageLoader
 		self.onOpenDetails = onOpenDetails
 		self.onContinueReading = onContinueReading

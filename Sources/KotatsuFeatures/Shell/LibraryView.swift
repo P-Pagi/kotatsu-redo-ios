@@ -7,6 +7,7 @@ import KotatsuNetwork
 public struct LibraryView: View {
 	@State private var viewModel: LibraryViewModel
 	@State private var showEPUBImporter = false
+	@State private var showUpdatesSheet = false
 	private let router: AppRouter
 	private let imageLoader: any ImageLoading
 
@@ -27,6 +28,24 @@ public struct LibraryView: View {
 				subtitle: "\(viewModel.entries.count) Titles"
 			) {
 				HStack(spacing: AppSpacing.sm) {
+					Menu {
+						ForEach(LibraryQuickFilter.allCases, id: \.self) { filter in
+							Button {
+								viewModel.quickFilter = filter
+							} label: {
+								if viewModel.quickFilter == filter {
+									Label(filter.rawValue, systemImage: "checkmark")
+								} else {
+									Text(filter.rawValue)
+								}
+							}
+						}
+					} label: {
+						Image(systemName: viewModel.quickFilter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+							.font(.system(size: 15, weight: .medium))
+							.foregroundStyle(viewModel.quickFilter == .all ? AppTheme.textPrimary : AppTheme.accentInk)
+					}
+
 					Menu {
 						ForEach(LibrarySortKey.allCases, id: \.self) { key in
 							Button {
@@ -56,6 +75,13 @@ public struct LibraryView: View {
 					.accessibilityIdentifier("library.layoutToggleButton")
 
 					Menu {
+						Button("Check Chapter Updates", systemImage: "arrow.triangle.2.circlepath") {
+							Task { await viewModel.checkForUpdates() }
+						}
+						.disabled(viewModel.isCheckingUpdates)
+						Button("Recent Updates", systemImage: "bell.badge") {
+							showUpdatesSheet = true
+						}
 						Button("Import EPUB", systemImage: "doc.badge.plus") {
 							showEPUBImporter = true
 						}
@@ -95,6 +121,27 @@ public struct LibraryView: View {
 				.background(AppTheme.backgroundSecondary)
 			}
 
+			if let banner = viewModel.updateBannerMessage {
+				HStack(spacing: AppSpacing.xs) {
+					Image(systemName: "bell.badge")
+						.font(.system(size: 13))
+					Text(banner)
+						.font(AppTypography.caption)
+					Spacer()
+					Button {
+						viewModel.updateBannerMessage = nil
+					} label: {
+						Image(systemName: "xmark")
+							.font(.system(size: 11, weight: .semibold))
+					}
+					.buttonStyle(.plain)
+				}
+				.foregroundStyle(AppTheme.textPrimary)
+				.padding(.horizontal, AppSpacing.md)
+				.padding(.vertical, AppSpacing.xs)
+				.background(AppTheme.backgroundSecondary)
+			}
+
 			if viewModel.isLoading && viewModel.entries.isEmpty {
 				LoadingView(message: "Loading library...")
 			} else if let error = viewModel.errorMessage, viewModel.entries.isEmpty {
@@ -110,6 +157,7 @@ public struct LibraryView: View {
 			} else if viewModel.isGridMode {
 				LibraryGridView(
 					entries: viewModel.sortedEntries,
+					newChaptersByManga: viewModel.newChaptersByManga,
 					imageLoader: imageLoader,
 					onOpenDetails: { router.push(.mangaDetails(mangaId: $0)) },
 					onContinueReading: { router.push(.reader(mangaId: $0, chapterId: nil, page: nil)) },
@@ -119,6 +167,7 @@ public struct LibraryView: View {
 			} else {
 				LibraryListView(
 					entries: viewModel.sortedEntries,
+					newChaptersByManga: viewModel.newChaptersByManga,
 					imageLoader: imageLoader,
 					onOpenDetails: { router.push(.mangaDetails(mangaId: $0)) },
 					onContinueReading: { router.push(.reader(mangaId: $0, chapterId: nil, page: nil)) },
@@ -143,6 +192,56 @@ public struct LibraryView: View {
 				}
 			case .failure(let error):
 				viewModel.importErrorMessage = error.localizedDescription
+			}
+		}
+		.sheet(isPresented: $showUpdatesSheet) {
+			NavigationStack {
+				Group {
+					if viewModel.recentUpdateLogs.isEmpty {
+						EmptyStateView(
+							systemImage: "bell.slash",
+							title: "No Recent Updates",
+							message: "Pull down in Library or tap Check Chapter Updates to scan your favourites."
+						)
+					} else {
+						List(viewModel.recentUpdateLogs, id: \.log.createdAt) { item in
+							Button {
+								showUpdatesSheet = false
+								router.push(.mangaDetails(mangaId: item.log.mangaId))
+							} label: {
+								VStack(alignment: .leading, spacing: 4) {
+									HStack {
+										Text(item.mangaTitle)
+											.font(AppTypography.bodyMedium)
+											.foregroundStyle(AppTheme.textPrimary)
+										Spacer()
+										if item.log.unread {
+											Text("NEW")
+												.font(AppTypography.micro)
+												.padding(.horizontal, 6)
+												.padding(.vertical, 2)
+												.foregroundStyle(.white)
+												.background(Color.blue)
+												.clipShape(RoundedRectangle(cornerRadius: 4))
+										}
+									}
+									Text(item.log.chapters)
+										.font(AppTypography.caption)
+										.foregroundStyle(AppTheme.textSecondary)
+										.lineLimit(2)
+								}
+							}
+							.buttonStyle(.plain)
+						}
+					}
+				}
+				.navigationTitle("Chapter Updates")
+				.navigationBarTitleDisplayMode(.inline)
+				.toolbar {
+					ToolbarItem(placement: .confirmationAction) {
+						Button("Done") { showUpdatesSheet = false }
+					}
+				}
 			}
 		}
 		.alert(

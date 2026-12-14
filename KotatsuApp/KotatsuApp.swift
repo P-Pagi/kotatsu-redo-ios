@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftUI
 import KotatsuCore
 import KotatsuFeatures
@@ -5,9 +6,13 @@ import KotatsuParsers
 
 @main
 struct KotatsuApp: App {
+	private static let chapterRefreshTaskId = "io.github.kotatsuredo.kotatsu.chapterRefresh"
+
 	@UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+	@Environment(\.scenePhase) private var scenePhase
 	@State private var container: AppContainer?
 	@State private var initError: Error?
+	@State private var didRegisterBackgroundTask = false
 
 	var body: some Scene {
 		WindowGroup {
@@ -32,6 +37,36 @@ struct KotatsuApp: App {
 				}
 			}
 		}
+		.onChange(of: scenePhase) { _, newPhase in
+			if newPhase == .background {
+				scheduleChapterRefresh()
+			}
+		}
+	}
+
+	private func registerBackgroundChapterRefresh(container: AppContainer) {
+		guard !didRegisterBackgroundTask else { return }
+		didRegisterBackgroundTask = true
+		BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.chapterRefreshTaskId, using: nil) { task in
+			guard let refreshTask = task as? BGAppRefreshTask else {
+				task.setTaskCompleted(success: false)
+				return
+			}
+			scheduleChapterRefresh()
+			let workTask = Task {
+				_ = await container.chapterUpdateChecker.checkAllFavourites(notify: true)
+				refreshTask.setTaskCompleted(success: true)
+			}
+			refreshTask.expirationHandler = {
+				workTask.cancel()
+			}
+		}
+	}
+
+	private func scheduleChapterRefresh() {
+		let request = BGAppRefreshTaskRequest(identifier: Self.chapterRefreshTaskId)
+		request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
+		try? BGTaskScheduler.shared.submit(request)
 	}
 
 	@MainActor
@@ -86,6 +121,10 @@ struct KotatsuApp: App {
 				initialized = try AppContainer()
 			}
 			appDelegate.backgroundCoordinator = initialized.backgroundDownloadCoordinator
+			appDelegate.onOpenMangaId = { mangaId in
+				initialized.router.push(.mangaDetails(mangaId: mangaId))
+			}
+			registerBackgroundChapterRefresh(container: initialized)
 			container = initialized
 		} catch {
 			initError = error

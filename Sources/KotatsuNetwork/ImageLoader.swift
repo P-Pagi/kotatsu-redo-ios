@@ -5,9 +5,22 @@ import KotatsuCore
 
 public protocol ImageLoading: Sendable {
 	func loadImage(from url: URL, sourceName: String?) async throws -> UIImage
+	func loadImage(from url: URL, sourceName: String?, onProgress: (@Sendable (Double) -> Void)?) async throws -> UIImage
 	func clearMemoryCache() async
 	func clearDiskCache() async
 	func diskCacheSizeBytes() async -> Int64
+}
+
+public extension ImageLoading {
+	func loadImage(
+		from url: URL,
+		sourceName: String?,
+		onProgress: (@Sendable (Double) -> Void)?
+	) async throws -> UIImage {
+		let image = try await loadImage(from: url, sourceName: sourceName)
+		onProgress?(1.0)
+		return image
+	}
 }
 
 public actor ImageLoaderActor: ImageLoading {
@@ -39,26 +52,39 @@ public actor ImageLoaderActor: ImageLoading {
 	}
 
 	public func loadImage(from url: URL, sourceName: String? = nil) async throws -> UIImage {
+		try await loadImage(from: url, sourceName: sourceName, onProgress: nil)
+	}
+
+	public func loadImage(
+		from url: URL,
+		sourceName: String? = nil,
+		onProgress: (@Sendable (Double) -> Void)?
+	) async throws -> UIImage {
 		if url.isFileURL {
 			guard let image = ImageDownsampler.decodeImage(at: url) else {
 				throw AppError.storage(message: "Corrupt local image at \(url.lastPathComponent)")
 			}
+			onProgress?(1.0)
 			return image
 		}
 
 		let cacheKey = Self.cacheKey(for: url, sourceName: sourceName)
 		if let cached = memoryCache.object(forKey: cacheKey as NSString) {
+			onProgress?(1.0)
 			return cached
 		}
 
 		let diskURL = diskCacheDirectory.appendingPathComponent(cacheKey, isDirectory: false)
 		if let diskData = try? Data(contentsOf: diskURL), let image = UIImage(data: diskData) {
 			memoryCache.setObject(image, forKey: cacheKey as NSString, cost: diskData.count)
+			onProgress?(1.0)
 			return image
 		}
 
 		if let existing = inFlightTasks[cacheKey] {
-			return try await existing.value
+			let image = try await existing.value
+			onProgress?(1.0)
+			return image
 		}
 
 		let task = Task<UIImage, Error> {
@@ -71,13 +97,19 @@ public actor ImageLoaderActor: ImageLoading {
 					timeoutInterval: 20,
 					sourceName: sourceName
 				)
-				let response = try await httpClient.execute(descriptor)
+				let response: HTTPResponse
+				if let onProgress {
+					response = try await httpClient.executeWithProgress(descriptor, onProgress: onProgress)
+				} else {
+					response = try await httpClient.execute(descriptor)
+				}
 				try Task.checkCancellation()
 				guard let image = ImageDownsampler.decodeImage(from: response.data) else {
 					throw AppError.network(underlying: "Invalid image data from \(url.absoluteString)", statusCode: response.statusCode)
 				}
 				try? response.data.write(to: diskURL, options: [.atomic])
 				memoryCache.setObject(image, forKey: cacheKey as NSString, cost: response.data.count)
+				onProgress?(1.0)
 				return image
 			}
 		}

@@ -109,7 +109,9 @@ public struct MainShellView: View {
 					favouritesStore: container.favouritesStore,
 					detailsService: container.mangaDetailsService,
 					settings: container.settings,
-					epubImportService: container.epubImportService
+					epubImportService: container.epubImportService,
+					tracksStore: container.tracksStore,
+					chapterUpdateChecker: container.chapterUpdateChecker
 				),
 				router: router,
 				imageLoader: container.imageLoader
@@ -189,7 +191,8 @@ public struct MainShellView: View {
 					favouritesStore: container.favouritesStore,
 					bookmarksStore: container.bookmarksStore,
 					downloadManager: container.downloadManager,
-					downloadStore: container.downloadStore
+					downloadStore: container.downloadStore,
+					tracksStore: container.tracksStore
 				),
 				router: router,
 				imageLoader: container.imageLoader

@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 import KotatsuCore
 import KotatsuDatabase
 import KotatsuIntegrations
@@ -12,6 +13,7 @@ public struct SettingsView: View {
 	private let router: AppRouter
 	@State private var showDiagnosticsSheet = false
 	@State private var diagnosticsText = ""
+	@State private var notificationStatusText = "Checking..."
 
 	public init(appState: AppState, router: AppRouter) {
 		self.appState = appState
@@ -48,6 +50,40 @@ public struct SettingsView: View {
 						}
 						.buttonStyle(.plain)
 						.accessibilityIdentifier("settings.section.\(section.rawValue.lowercased())")
+					}
+
+					VStack(alignment: .leading, spacing: AppSpacing.xs) {
+						Text("Notifications")
+							.font(AppTypography.caption)
+							.foregroundStyle(AppTheme.textSecondary)
+							.padding(.top, AppSpacing.sm)
+
+						HStack {
+							VStack(alignment: .leading, spacing: 2) {
+								Text("Chapter Update Alerts")
+									.font(AppTypography.bodyMedium)
+									.foregroundStyle(AppTheme.textPrimary)
+								Text("Status: \(notificationStatusText)")
+									.font(AppTypography.micro)
+									.foregroundStyle(AppTheme.textSecondary)
+							}
+							Spacer()
+							Button("Enable") {
+								Task {
+									let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+									notificationStatusText = granted ? "Enabled" : "Denied (check iOS Settings)"
+								}
+							}
+							.font(AppTypography.caption)
+						}
+						.padding(.horizontal, AppSpacing.md)
+						.padding(.vertical, 12)
+						.background(AppTheme.backgroundSecondary)
+						.overlay(
+							RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall)
+								.stroke(AppTheme.separator, lineWidth: 1)
+						)
+						.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall))
 					}
 
 					VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -89,6 +125,19 @@ public struct SettingsView: View {
 			}
 		}
 		.background(AppTheme.backgroundPrimary)
+		.task {
+			let settings = await UNUserNotificationCenter.current().notificationSettings()
+			switch settings.authorizationStatus {
+			case .authorized, .provisional, .ephemeral:
+				notificationStatusText = "Enabled"
+			case .denied:
+				notificationStatusText = "Denied (check iOS Settings)"
+			case .notDetermined:
+				notificationStatusText = "Not Enabled"
+			@unknown default:
+				notificationStatusText = "Unknown"
+			}
+		}
 		.sheet(isPresented: $showDiagnosticsSheet) {
 			NavigationStack {
 				ScrollView {

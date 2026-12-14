@@ -13,6 +13,8 @@ public struct ReaderToolbar: View {
 	private let onResetZoom: (() -> Void)?
 	private let isScribbleMode: Bool
 	private let onToggleScribble: (() -> Void)?
+	private let isAutoScrolling: Bool
+	private let onToggleAutoScroll: (() -> Void)?
 
 	public init(
 		title: String,
@@ -24,7 +26,9 @@ public struct ReaderToolbar: View {
 		onZoomOut: (() -> Void)? = nil,
 		onResetZoom: (() -> Void)? = nil,
 		isScribbleMode: Bool = false,
-		onToggleScribble: (() -> Void)? = nil
+		onToggleScribble: (() -> Void)? = nil,
+		isAutoScrolling: Bool = false,
+		onToggleAutoScroll: (() -> Void)? = nil
 	) {
 		self.title = title
 		self.chapterTitle = chapterTitle
@@ -36,6 +40,8 @@ public struct ReaderToolbar: View {
 		self.onResetZoom = onResetZoom
 		self.isScribbleMode = isScribbleMode
 		self.onToggleScribble = onToggleScribble
+		self.isAutoScrolling = isAutoScrolling
+		self.onToggleAutoScroll = onToggleAutoScroll
 	}
 
 	public var body: some View {
@@ -85,6 +91,16 @@ public struct ReaderToolbar: View {
 							.font(.system(size: 15, weight: .medium))
 							.foregroundStyle(AppTheme.textPrimary)
 							.frame(width: 32, height: 32)
+					}
+					.buttonStyle(.plain)
+				}
+
+				if let onToggleAutoScroll {
+					Button(action: onToggleAutoScroll) {
+						Image(systemName: isAutoScrolling ? "pause.circle.fill" : "play.circle")
+							.font(.system(size: 16, weight: .medium))
+							.foregroundStyle(isAutoScrolling ? AppTheme.accentInk : AppTheme.textPrimary)
+							.frame(width: 34, height: 34)
 					}
 					.buttonStyle(.plain)
 				}
@@ -181,6 +197,9 @@ public struct ReaderProgressSlider: View {
 						in: 0...Double(max(1, totalPages - 1)),
 						step: 1,
 						onEditingChanged: { editing in
+							if editing {
+								sliderValue = Double(currentPage)
+							}
 							isDragging = editing
 							if !editing {
 								onSelectPage(Int(sliderValue.rounded()))
@@ -192,7 +211,8 @@ public struct ReaderProgressSlider: View {
 					Spacer()
 				}
 
-				Text("\(min(currentPage + 1, max(1, totalPages))) / \(max(1, totalPages))")
+				let displayedPage = isDragging ? Int(sliderValue.rounded()) : currentPage
+				Text("\(min(displayedPage + 1, max(1, totalPages))) / \(max(1, totalPages))")
 					.font(AppTypography.caption)
 					.foregroundStyle(AppTheme.textSecondary)
 					.monospacedDigit()
