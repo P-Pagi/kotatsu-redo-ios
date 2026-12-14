@@ -197,6 +197,6 @@ public final class MangaDetailsService: Sendable {
 	}
 
 	public func clearReadingHistory(mangaId: Int64) async throws {
-		try await historyStore.delete(mangaId: mangaId)
+		try await historyStore.softDelete(mangaId: mangaId)
 	}
 }
