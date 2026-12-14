@@ -111,6 +111,22 @@ public final class URLSessionHTTPClient: HTTPClientProtocol, Sendable {
 	}
 
 	public func execute(_ descriptor: HTTPRequestDescriptor) async throws -> HTTPResponse {
+		try await executeInternal(descriptor, onProgress: nil)
+	}
+
+	public func executeWithProgress(
+		_ descriptor: HTTPRequestDescriptor,
+		onProgress: @escaping @Sendable (Double) -> Void
+	) async throws -> HTTPResponse {
+		let response = try await executeInternal(descriptor, onProgress: onProgress)
+		onProgress(1.0)
+		return response
+	}
+
+	private func executeInternal(
+		_ descriptor: HTTPRequestDescriptor,
+		onProgress: (@Sendable (Double) -> Void)?
+	) async throws -> HTTPResponse {
 		if descriptor.securityPolicy == .parserRestricted {
 			try await securityValidator.validateURL(descriptor.url)
 		}
@@ -120,10 +136,19 @@ public final class URLSessionHTTPClient: HTTPClientProtocol, Sendable {
 		var lastError: Error?
 		for attempt in 1...retryPolicy.maxAttempts {
 			do {
-				let (data, httpResponse) = try await performDataTask(
-					for: request,
-					securityPolicy: descriptor.securityPolicy
-				)
+				let (data, httpResponse): (Data, HTTPURLResponse)
+				if let onProgress {
+					(data, httpResponse) = try await performDataTaskWithProgress(
+						for: request,
+						securityPolicy: descriptor.securityPolicy,
+						onProgress: onProgress
+					)
+				} else {
+					(data, httpResponse) = try await performDataTask(
+						for: request,
+						securityPolicy: descriptor.securityPolicy
+					)
+				}
 				let headers = normalizedHeaders(from: httpResponse)
 				let finalURL = httpResponse.url ?? request.url ?? descriptor.url
 
@@ -198,78 +223,6 @@ public final class URLSessionHTTPClient: HTTPClientProtocol, Sendable {
 			try await securityValidator.validateURL(url)
 		}
 		return try await performDataTask(for: request, securityPolicy: .parserRestricted)
-	}
-
-	public func executeWithProgress(
-		_ descriptor: HTTPRequestDescriptor,
-		onProgress: @escaping @Sendable (Double) -> Void
-	) async throws -> HTTPResponse {
-		if descriptor.securityPolicy == .parserRestricted {
-			try await securityValidator.validateURL(descriptor.url)
-		}
-		var request = try descriptor.buildURLRequest()
-		headersInterceptor.apply(to: &request, sourceName: descriptor.sourceName)
-
-		var lastError: Error?
-		for attempt in 1...retryPolicy.maxAttempts {
-			do {
-				let (data, httpResponse) = try await performDataTaskWithProgress(
-					for: request,
-					securityPolicy: descriptor.securityPolicy,
-					onProgress: onProgress
-				)
-				let headers = normalizedHeaders(from: httpResponse)
-				let finalURL = httpResponse.url ?? request.url ?? descriptor.url
-
-				if CloudFlareResponseDetector.isCloudFlareChallenge(
-					statusCode: httpResponse.statusCode,
-					headers: headers,
-					body: data
-				) {
-					throw AppError.cloudFlareProtected(sourceName: descriptor.sourceName ?? finalURL.host ?? "unknown", url: finalURL)
-				}
-
-				if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
-					if let bodyStr = String(data: data.prefix(2048), encoding: .utf8),
-					   bodyStr.localizedCaseInsensitiveContains("login") && bodyStr.localizedCaseInsensitiveContains("password") {
-						throw AppError.authRequired(sourceName: descriptor.sourceName ?? finalURL.host ?? "unknown")
-					}
-				}
-
-				if !(200..<300).contains(httpResponse.statusCode) {
-					if retryPolicy.shouldRetry(statusCode: httpResponse.statusCode, attempt: attempt) {
-						let delay = retryPolicy.delay(forAttempt: attempt)
-						try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-						continue
-					}
-					throw AppError.network(underlying: "HTTP \(httpResponse.statusCode)", statusCode: httpResponse.statusCode)
-				}
-
-				onProgress(1.0)
-				return HTTPResponse(
-					statusCode: httpResponse.statusCode,
-					headers: headers,
-					data: data,
-					finalURL: finalURL
-				)
-			} catch let appError as AppError {
-				throw appError
-			} catch let urlError as URLSecurityError {
-				throw urlError.asAppError
-			} catch is CancellationError {
-				throw AppError.cancelled
-			} catch {
-				lastError = error
-				if retryPolicy.shouldRetry(error: error, attempt: attempt) {
-					let delay = retryPolicy.delay(forAttempt: attempt)
-					try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-					continue
-				}
-				throw mapURLError(error)
-			}
-		}
-
-		throw mapURLError(lastError ?? AppError.network(underlying: "Request failed", statusCode: nil))
 	}
 
 	private func performDataTaskWithProgress(
