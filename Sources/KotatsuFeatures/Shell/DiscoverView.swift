@@ -237,7 +237,7 @@ public struct DiscoverView: View {
 					.font(AppTypography.bodyMedium)
 					.foregroundStyle(AppTheme.textPrimary)
 				HStack(spacing: 6) {
-					Text(info.source.localeIdentifier.uppercased())
+					Text((info.source.localeIdentifier ?? "id").uppercased())
 						.font(AppTypography.micro)
 						.padding(.horizontal, 6)
 						.padding(.vertical, 2)
@@ -324,7 +324,7 @@ private struct SourcePickerSheet: View {
 		let customDomain = SourceSettings(sourceName: info.source.name).domain
 		let subtitle = (customDomain?.isEmpty == false)
 			? "Domain: \(customDomain!)"
-			: "Language: \(info.source.localeIdentifier.uppercased())"
+			: "Language: \((info.source.localeIdentifier ?? "id").uppercased())"
 
 		return HStack(spacing: AppSpacing.sm) {
 			Button {
