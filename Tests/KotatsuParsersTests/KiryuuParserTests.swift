@@ -36,7 +36,20 @@ final class KiryuuParserTests: XCTestCase {
 			let details = try await parser.getDetails(manga: first)
 			let chapters = details.chapters ?? []
 			print("LIVE_KIRYUU_CHAPTERS=\(chapters.count)")
-			XCTAssertFalse(chapters.isEmpty, "Kiryuu details should return chapters for \(first.title)")
+			if chapters.isEmpty {
+				if let detailURL = URL(string: first.url),
+				   let raw = try? await httpClient.get(detailURL, headers: ["Referer": "https://v8.kiryuu.to/"], sourceName: "KIRYUU"),
+				   let html = String(data: raw.data, encoding: .utf8) {
+					print("LIVE_KIRYUU_DETAIL_LEN=\(html.count)")
+					if let range = html.range(of: "chapter", options: .caseInsensitive) {
+						let start = html.index(range.lowerBound, offsetBy: -200, limitedBy: html.startIndex) ?? html.startIndex
+						let end = html.index(range.upperBound, offsetBy: 800, limitedBy: html.endIndex) ?? html.endIndex
+						print("LIVE_KIRYUU_CHAPTER_SNIPPET=\(html[start..<end])")
+					}
+				}
+				XCTFail("Kiryuu details returned 0 chapters for \(first.title)")
+				return
+			}
 
 			let firstChapter = chapters[0]
 			let pages = try await parser.getPages(chapter: firstChapter)

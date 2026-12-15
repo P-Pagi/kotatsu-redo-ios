@@ -115,13 +115,10 @@ public final class KiryuuParser: MangaParserProtocol, Sendable {
 
 			let imgEl = try card.selectFirst("img")
 			let titleAttr = link.attr("title").trimmingCharacters(in: .whitespacesAndNewlines)
-			let titleEl = try card.selectFirst("div.tt, h2, h3, h4, span.font-semibold, div.font-semibold")
+			let headingEl = try card.selectFirst("div.tt, h1, h2, h3, h4")
+			let headingText = headingEl?.text().trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 			let imgAlt = imgEl?.attr("alt").trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-			let title = !titleAttr.isEmpty
-				? titleAttr
-				: (!(titleEl?.text().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-					? titleEl!.text().trimmingCharacters(in: .whitespacesAndNewlines)
-					: imgAlt)
+			let title = firstValidMangaTitle(titleAttr, headingText, imgAlt) ?? ""
 			guard !title.isEmpty else { continue }
 
 			let rawCover = firstNonEmpty(
@@ -210,6 +207,19 @@ public final class KiryuuParser: MangaParserProtocol, Sendable {
 		}
 	}
 
+	private func firstValidMangaTitle(_ values: String?...) -> String? {
+		for val in values {
+			guard let trimmed = val?.trimmingCharacters(in: .whitespacesAndNewlines),
+			      !trimmed.isEmpty else { continue }
+			let lower = trimmed.lowercased()
+			if lower.hasPrefix("chapter ") || lower.hasPrefix("ch.") || lower.hasPrefix("ch ") {
+				continue
+			}
+			return trimmed
+		}
+		return nil
+	}
+
 	private func firstNonEmpty(_ values: String?...) -> String? {
 		for val in values {
 			if let trimmed = val?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
@@ -275,12 +285,11 @@ public final class KiryuuParser: MangaParserProtocol, Sendable {
 			)
 		}
 
-		let chapterRows = try doc.select("#chapterlist li, .episodelist ul li")
-		let orderedRows = chapterRows.reversed()
 		var chapters: [MangaChapter] = []
 		var seenUrls = Set<String>()
 
-		for (idx, row) in orderedRows.enumerated() {
+		let chapterRows = try doc.select("#chapterlist li, .episodelist ul li")
+		for (idx, row) in chapterRows.reversed().enumerated() {
 			guard let link = try row.selectFirst("div.eph-num a") ?? row.selectFirst("a") else { continue }
 			let href = link.attr("href").trimmingCharacters(in: .whitespacesAndNewlines)
 			guard !href.isEmpty else { continue }
@@ -302,6 +311,31 @@ public final class KiryuuParser: MangaParserProtocol, Sendable {
 					sourceName: source.name
 				)
 			)
+		}
+
+		if chapters.isEmpty {
+			let fallbackLinks = try doc.select("a[href*=\"-chapter-\"], a[href*=\"/chapter-\"], div[data-chapter-id] a")
+			for (idx, link) in fallbackLinks.reversed().enumerated() {
+				let href = link.attr("href").trimmingCharacters(in: .whitespacesAndNewlines)
+				guard !href.isEmpty else { continue }
+				let chUrl = URLResolver.resolve(href, against: base)
+				guard seenUrls.insert(chUrl).inserted else { continue }
+				let numText = link.text().trimmingCharacters(in: .whitespacesAndNewlines)
+				let number = parseChapterNumber(from: numText) ?? Float(idx + 1)
+				chapters.append(
+					MangaChapter(
+						id: StableIDGenerator.generate(sourceName: source.name, urlOrKey: chUrl),
+						title: numText.isEmpty ? nil : numText,
+						number: number,
+						volume: 0,
+						url: chUrl,
+						scanlator: nil,
+						uploadDate: 0,
+						branch: nil,
+						sourceName: source.name
+					)
+				)
+			}
 		}
 
 		return Manga(
@@ -335,12 +369,24 @@ public final class KiryuuParser: MangaParserProtocol, Sendable {
 		let html = String(data: response.data, encoding: .utf8) ?? ""
 		let doc = try HTMLDocument.parse(html: html, baseURL: base)
 
-		let images = try doc.select("#readerarea img, .reading-content img")
+		var images = try doc.select("#readerarea img, .reading-content img")
+		if images.isEmpty {
+			images = try doc.select("main img, article img, section img")
+		}
+		var seen = Set<String>()
 		return images.compactMap { img in
-			let raw = img.attr("data-src").isEmpty ? img.attr("src") : img.attr("data-src")
-			let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-			guard !trimmed.isEmpty else { return nil }
+			let raw = firstNonEmpty(
+				img.attr("data-src"),
+				img.attr("data-lazy-src"),
+				img.attr("src")
+			)
+			guard let trimmed = raw, !trimmed.isEmpty else { return nil }
+			let lower = trimmed.lowercased()
+			if lower.contains("logo") || lower.contains("avatar") || lower.contains("icon") || lower.hasSuffix(".svg") {
+				return nil
+			}
 			let resolved = URLResolver.resolve(trimmed, against: base)
+			guard seen.insert(resolved).inserted else { return nil }
 			return MangaPage(
 				id: StableIDGenerator.generate(sourceName: source.name, urlOrKey: resolved),
 				url: resolved,
