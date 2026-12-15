@@ -12,7 +12,7 @@ public final class KiryuuParser: MangaParserProtocol, Sendable {
 		contentType: .manga,
 		isNsfw: false
 	)
-	public let domains = ["kiryuu01.com", "kiryuu.id"]
+	public let domains = ["v8.kiryuu.to", "kiryuu.to", "kiryuu01.com"]
 	public let sortOrders: Set<KotatsuCore.SortOrder> = [
 		.popularity,
 		.updated,
@@ -157,7 +157,7 @@ public final class KiryuuParser: MangaParserProtocol, Sendable {
 			)
 		}
 
-		let chapterRows = try doc.select("#chapterlist li")
+		let chapterRows = try doc.select("#chapterlist li, .episodelist ul li")
 		let orderedRows = chapterRows.reversed()
 		var chapters: [MangaChapter] = []
 		var seenUrls = Set<String>()
@@ -217,7 +217,7 @@ public final class KiryuuParser: MangaParserProtocol, Sendable {
 		let html = String(data: response.data, encoding: .utf8) ?? ""
 		let doc = try HTMLDocument.parse(html: html, baseURL: base)
 
-		let images = try doc.select("#readerarea img")
+		let images = try doc.select("#readerarea img, .reading-content img")
 		return images.compactMap { img in
 			let raw = img.attr("data-src").isEmpty ? img.attr("src") : img.attr("data-src")
 			let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
