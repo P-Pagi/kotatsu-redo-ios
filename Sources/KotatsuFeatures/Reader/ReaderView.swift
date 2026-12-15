@@ -9,9 +9,8 @@ public struct ReaderView: View {
 	@State private var showSettingsSheet = false
 	@State private var webtoonZoomScale: CGFloat = 1.0
 	@State private var webtoonLastZoomScale: CGFloat = 1.0
-	@State private var restoredScrollChapterId: Int64?
+	@State private var restoredScrollToken: UUID?
 	@State private var webtoonScrollViewRef = WebtoonScrollViewRef()
-	@State private var showTapZoneHint = false
 	@State private var isAutoScrolling = false
 	@State private var autoScrollSpeed: Double = 1.0
 	@State private var extraDimOpacity: Double = 0.0
@@ -45,16 +44,6 @@ public struct ReaderView: View {
 							.opacity(extraDimOpacity)
 							.ignoresSafeArea()
 							.allowsHitTesting(false)
-					}
-					if viewModel.settingsSnapshot.isTapZonesEnabled,
-					   !viewModel.eraseMaskManager.isScribbleMode,
-					   (viewModel.isToolbarVisible || showTapZoneHint) {
-						TapZoneGuideOverlay(
-							mode: viewModel.settingsSnapshot.mode,
-							edgeWidth: CGFloat(viewModel.settingsSnapshot.tapZoneEdgeWidth)
-						)
-						.allowsHitTesting(false)
-						.transition(.opacity)
 					}
 				}
 
@@ -115,21 +104,57 @@ public struct ReaderView: View {
 						)
 						Spacer()
 						if viewModel.isToolbarVisible {
-							HStack(spacing: AppSpacing.xs) {
-								Image(systemName: "moon.fill")
-									.font(.system(size: 12))
-									.foregroundStyle(AppTheme.textSecondary)
-								Text("Dim")
-									.font(AppTypography.micro)
-									.foregroundStyle(AppTheme.textSecondary)
-								Slider(value: $extraDimOpacity, in: 0...0.7)
-									.frame(width: 110)
-									.tint(AppTheme.textPrimary)
+							VStack(spacing: 6) {
+								if viewModel.settingsSnapshot.mode == .webtoon {
+									HStack(spacing: AppSpacing.xs) {
+										Button {
+											isAutoScrolling.toggle()
+											if isAutoScrolling {
+												viewModel.isToolbarVisible = false
+											}
+										} label: {
+											Image(systemName: isAutoScrolling ? "pause.circle.fill" : "play.circle.fill")
+												.font(.system(size: 16))
+												.foregroundStyle(isAutoScrolling ? AppTheme.accentInk : AppTheme.textPrimary)
+										}
+										.buttonStyle(.plain)
+
+										Text("Speed")
+											.font(AppTypography.micro)
+											.foregroundStyle(AppTheme.textSecondary)
+
+										Slider(value: $autoScrollSpeed, in: 0.5...4.0, step: 0.25)
+											.frame(width: 110)
+											.tint(AppTheme.textPrimary)
+
+										Text(String(format: "%.1fx", autoScrollSpeed))
+											.font(AppTypography.micro)
+											.monospacedDigit()
+											.foregroundStyle(AppTheme.textPrimary)
+											.frame(width: 32, alignment: .trailing)
+									}
+									.padding(.horizontal, AppSpacing.sm)
+									.padding(.vertical, 6)
+									.background(AppTheme.backgroundPrimary.opacity(0.92))
+									.clipShape(Capsule())
+								}
+
+								HStack(spacing: AppSpacing.xs) {
+									Image(systemName: "moon.fill")
+										.font(.system(size: 12))
+										.foregroundStyle(AppTheme.textSecondary)
+									Text("Dim")
+										.font(AppTypography.micro)
+										.foregroundStyle(AppTheme.textSecondary)
+									Slider(value: $extraDimOpacity, in: 0...0.7)
+										.frame(width: 110)
+										.tint(AppTheme.textPrimary)
+								}
+								.padding(.horizontal, AppSpacing.sm)
+								.padding(.vertical, 6)
+								.background(AppTheme.backgroundPrimary.opacity(0.92))
+								.clipShape(Capsule())
 							}
-							.padding(.horizontal, AppSpacing.sm)
-							.padding(.vertical, 6)
-							.background(AppTheme.backgroundPrimary.opacity(0.92))
-							.clipShape(Capsule())
 							.padding(.bottom, AppSpacing.xs)
 						}
 						ReaderProgressSlider(
@@ -148,22 +173,33 @@ public struct ReaderView: View {
 				guard isAutoScrolling else { return }
 				while !Task.isCancelled && isAutoScrolling {
 					if !viewModel.isToolbarVisible && !viewModel.eraseMaskManager.isScribbleMode && viewModel.settingsSnapshot.mode == .webtoon {
-						webtoonScrollViewRef.scrollAutoStep(points: CGFloat(autoScrollSpeed * 2.0))
+						webtoonScrollViewRef.scrollAutoStep(points: CGFloat(autoScrollSpeed * 1.8))
 					}
-					try? await Task.sleep(nanoseconds: 33_000_000)
+					try? await Task.sleep(nanoseconds: 16_000_000)
 				}
 			}
 			.overlay(alignment: .bottomTrailing) {
 				if isAutoScrolling && !viewModel.isToolbarVisible {
-					HStack(spacing: 8) {
+					HStack(spacing: 10) {
 						Button {
-							if autoScrollSpeed < 1.0 { autoScrollSpeed = 1.0 }
-							else if autoScrollSpeed < 2.0 { autoScrollSpeed = 2.0 }
-							else { autoScrollSpeed = 0.5 }
+							autoScrollSpeed = max(0.5, autoScrollSpeed - 0.5)
 						} label: {
-							Text(String(format: "%.1fx", autoScrollSpeed))
-								.font(AppTypography.micro)
-								.monospacedDigit()
+							Image(systemName: "minus")
+								.font(.system(size: 11, weight: .bold))
+								.frame(width: 22, height: 22)
+						}
+						.buttonStyle(.plain)
+
+						Text(String(format: "%.1fx", autoScrollSpeed))
+							.font(AppTypography.micro)
+							.monospacedDigit()
+
+						Button {
+							autoScrollSpeed = min(4.0, autoScrollSpeed + 0.5)
+						} label: {
+							Image(systemName: "plus")
+								.font(.system(size: 11, weight: .bold))
+								.frame(width: 22, height: 22)
 						}
 						.buttonStyle(.plain)
 
@@ -172,13 +208,14 @@ public struct ReaderView: View {
 						} label: {
 							Image(systemName: "pause.fill")
 								.font(.system(size: 12))
+								.frame(width: 22, height: 22)
 						}
 						.buttonStyle(.plain)
 					}
 					.foregroundStyle(.white)
 					.padding(.horizontal, 12)
 					.padding(.vertical, 7)
-					.background(Color.black.opacity(0.72))
+					.background(Color.black.opacity(0.75))
 					.clipShape(Capsule())
 					.padding(.trailing, AppSpacing.md)
 					.padding(.bottom, AppSpacing.lg)
@@ -202,16 +239,6 @@ public struct ReaderView: View {
 		.statusBarHidden(viewModel.settingsSnapshot.isFullscreen && !viewModel.isToolbarVisible)
 		.task {
 			await viewModel.start()
-		}
-		.task(id: viewModel.currentChapter?.id) {
-			guard viewModel.settingsSnapshot.isTapZonesEnabled else { return }
-			showTapZoneHint = true
-			try? await Task.sleep(nanoseconds: 2_000_000_000)
-			if !Task.isCancelled {
-				withAnimation(.easeOut(duration: 0.35)) {
-					showTapZoneHint = false
-				}
-			}
 		}
 		.sheet(isPresented: $showChaptersSheet) {
 			ReaderChapterSelector(
@@ -347,54 +374,74 @@ public struct ReaderView: View {
 		ScrollViewReader { proxy in
 			ScrollView(.vertical) {
 				LazyVStack(spacing: 0) {
-					ForEach(viewModel.pages) { page in
-						let eraseKey = ErasePageKey(mangaId: viewModel.mangaId, chapterId: page.chapterId, pageIndex: page.index)
-						ReaderPageCellView(
-							page: page,
-							zoomMode: viewModel.settingsSnapshot.zoomMode,
-							filterConfig: viewModel.settingsSnapshot.imageFilter,
-							filterPipeline: viewModel.filterPipeline,
-							eraseState: viewModel.eraseMaskManager.state(for: eraseKey),
-							isScribbleMode: viewModel.eraseMaskManager.isScribbleMode,
-							scribbleBrushSize: viewModel.eraseMaskManager.brushSize,
-							scribbleColorMode: viewModel.eraseMaskManager.colorMode,
-							readerBackground: viewModel.settingsSnapshot.background,
-							onCommitStroke: { stroke in
-								viewModel.eraseMaskManager.commitStroke(stroke, for: eraseKey)
-							},
-							fitWidthForWebtoon: true,
-							containerWidth: size.width,
-							loadImage: { try await viewModel.loadImage(for: $0) },
-							loadImageWithProgress: { page, onProgress in
-								try await viewModel.loadImage(for: page, onProgress: onProgress)
+					let sections = viewModel.webtoonChapters.isEmpty
+						? (viewModel.currentChapter.map { [WebtoonChapterSection(chapter: $0, pages: viewModel.pages)] } ?? [])
+						: viewModel.webtoonChapters
+
+					ForEach(Array(sections.enumerated()), id: \.element.id) { sectionIdx, section in
+						if sectionIdx > 0 {
+							HStack(spacing: AppSpacing.xs) {
+								Rectangle()
+									.fill(AppTheme.separator)
+									.frame(height: AppSpacing.hairline)
+								Text(section.chapter.shortDisplayTitle)
+									.font(AppTypography.caption)
+									.foregroundStyle(AppTheme.textSecondary)
+									.fixedSize()
+								Rectangle()
+									.fill(AppTheme.separator)
+									.frame(height: AppSpacing.hairline)
 							}
-						)
-						.id(page.id)
-						.onAppear {
-							viewModel.onPageChanged(to: page.index)
+							.padding(.horizontal, AppSpacing.md)
+							.padding(.vertical, AppSpacing.md)
+						}
+
+						ForEach(section.pages) { page in
+							let eraseKey = ErasePageKey(mangaId: viewModel.mangaId, chapterId: page.chapterId, pageIndex: page.index)
+							ReaderPageCellView(
+								page: page,
+								zoomMode: viewModel.settingsSnapshot.zoomMode,
+								filterConfig: viewModel.settingsSnapshot.imageFilter,
+								filterPipeline: viewModel.filterPipeline,
+								eraseState: viewModel.eraseMaskManager.state(for: eraseKey),
+								isScribbleMode: viewModel.eraseMaskManager.isScribbleMode,
+								scribbleBrushSize: viewModel.eraseMaskManager.brushSize,
+								scribbleColorMode: viewModel.eraseMaskManager.colorMode,
+								readerBackground: viewModel.settingsSnapshot.background,
+								onCommitStroke: { stroke in
+									viewModel.eraseMaskManager.commitStroke(stroke, for: eraseKey)
+								},
+								fitWidthForWebtoon: true,
+								containerWidth: size.width,
+								loadImage: { try await viewModel.loadImage(for: $0) },
+								loadImageWithProgress: { page, onProgress in
+									try await viewModel.loadImage(for: page, onProgress: onProgress)
+								}
+							)
+							.id(page.id)
+							.onAppear {
+								viewModel.onWebtoonPageAppeared(page)
+							}
 						}
 					}
 
-					if viewModel.hasNextChapter {
+					if viewModel.hasMoreWebtoonChapters {
 						if viewModel.autoNextChapter {
 							HStack(spacing: AppSpacing.xs) {
 								ProgressView()
-								Text("Loading \(viewModel.nextChapterLabel ?? "Next Chapter")...")
+								Text("Loading \(viewModel.nextWebtoonChapterLabel ?? "Next Chapter")...")
 									.font(AppTypography.caption)
 									.foregroundStyle(AppTheme.textSecondary)
 							}
 							.frame(maxWidth: .infinity)
 							.padding(.vertical, AppSpacing.lg)
-							.task(id: viewModel.currentChapter?.id) {
-								guard !viewModel.isLoading else { return }
-								try? await Task.sleep(nanoseconds: 300_000_000)
-								guard !Task.isCancelled, viewModel.autoNextChapter, viewModel.hasNextChapter else { return }
-								await viewModel.goToNextChapter()
+							.onAppear {
+								Task { await viewModel.appendNextChapterIfNeeded() }
 							}
 						} else {
 							VStack(spacing: AppSpacing.sm) {
 								AppButton(
-									"Continue to \(viewModel.nextChapterLabel ?? "Next Chapter")",
+									"Continue to \(viewModel.nextWebtoonChapterLabel ?? "Next Chapter")",
 									systemImage: "arrow.right.circle.fill",
 									variant: .primary
 								) {
@@ -407,7 +454,41 @@ public struct ReaderView: View {
 					}
 				}
 				.scaleEffect(webtoonZoomScale, anchor: .center)
-				.background(WebtoonScrollViewBridge(ref: webtoonScrollViewRef))
+				.background(
+					WebtoonScrollViewBridge(
+						ref: webtoonScrollViewRef,
+						isEnabled: !viewModel.eraseMaskManager.isScribbleMode,
+						onSingleTapAtNormalizedX: { normalizedX in
+							let action = TapGridDispatcher.resolveWebtoonAction(
+								normalizedPoint: CGPoint(x: normalizedX, y: 0.5),
+								isZoomed: webtoonZoomScale > 1.05,
+								isTapZonesEnabled: viewModel.settingsSnapshot.isTapZonesEnabled,
+								edgeWidth: CGFloat(viewModel.settingsSnapshot.tapZoneEdgeWidth),
+								centerAction: viewModel.settingsSnapshot.tapZoneCenterAction
+							)
+							switch action {
+							case .scrollUp:
+								webtoonScrollViewRef.scrollStep(down: false)
+							case .scrollDown:
+								webtoonScrollViewRef.scrollStep(down: true)
+							default:
+								viewModel.executeTapAction(action)
+							}
+						},
+						onDoubleTap: {
+							withAnimation(.easeInOut(duration: 0.2)) {
+								if webtoonZoomScale > 1.05 {
+									webtoonZoomScale = 1.0
+									webtoonLastZoomScale = 1.0
+								} else {
+									let target = min(CGFloat(viewModel.settingsSnapshot.doubleTapZoomScale), CGFloat(viewModel.settingsSnapshot.maxZoomScale))
+									webtoonZoomScale = max(1.5, target)
+									webtoonLastZoomScale = webtoonZoomScale
+								}
+							}
+						}
+					)
+				)
 			}
 			.scrollDisabled(viewModel.eraseMaskManager.isScribbleMode)
 			.simultaneousGesture(
@@ -421,68 +502,28 @@ public struct ReaderView: View {
 						webtoonLastZoomScale = webtoonZoomScale
 					}
 			)
-			.contentShape(Rectangle())
-			.onTapGesture(count: 2) {
-				guard !viewModel.eraseMaskManager.isScribbleMode else { return }
-				withAnimation(.easeInOut(duration: 0.2)) {
-					if webtoonZoomScale > 1.05 {
-						webtoonZoomScale = 1.0
-						webtoonLastZoomScale = 1.0
-					} else {
-						let target = min(CGFloat(viewModel.settingsSnapshot.doubleTapZoomScale), CGFloat(viewModel.settingsSnapshot.maxZoomScale))
-						webtoonZoomScale = max(1.5, target)
-						webtoonLastZoomScale = webtoonZoomScale
-					}
-				}
-			}
-			.onTapGesture(count: 1, coordinateSpace: .local) { location in
-				guard !viewModel.eraseMaskManager.isScribbleMode else { return }
-				let normalizedX = size.width > 0 ? min(max(0, location.x / size.width), 1) : 0.5
-				let normalizedY = size.height > 0 ? min(max(0, location.y / size.height), 1) : 0.5
-				let action = TapGridDispatcher.resolveWebtoonAction(
-					normalizedPoint: CGPoint(x: normalizedX, y: normalizedY),
-					isZoomed: webtoonZoomScale > 1.05,
-					isTapZonesEnabled: viewModel.settingsSnapshot.isTapZonesEnabled,
-					edgeWidth: CGFloat(viewModel.settingsSnapshot.tapZoneEdgeWidth),
-					centerAction: viewModel.settingsSnapshot.tapZoneCenterAction
-				)
-				switch action {
-				case .scrollUp:
-					webtoonScrollViewRef.scrollStep(down: false)
-				case .scrollDown:
-					webtoonScrollViewRef.scrollStep(down: true)
-				default:
-					viewModel.executeTapAction(action)
-				}
-			}
 			.onAppear {
 				restoreWebtoonScrollIfNeeded(proxy: proxy)
 			}
-			.onChange(of: viewModel.currentChapter?.id) { _, _ in
-				restoredScrollChapterId = nil
-				restoreWebtoonScrollIfNeeded(proxy: proxy)
-			}
-			.onChange(of: viewModel.pages.count) { _, _ in
+			.onChange(of: viewModel.webtoonScrollRestoreToken) { _, _ in
 				restoreWebtoonScrollIfNeeded(proxy: proxy)
 			}
 			.onChange(of: viewModel.pageJumpRequest?.token) { _, _ in
 				guard let req = viewModel.pageJumpRequest,
 				      viewModel.pages.indices.contains(req.index) else { return }
 				let targetId = viewModel.pages[req.index].id
-				withAnimation(.easeInOut(duration: 0.2)) {
-					proxy.scrollTo(targetId, anchor: .top)
-				}
+				proxy.scrollTo(targetId, anchor: .top)
 			}
 		}
 	}
 
 	private func restoreWebtoonScrollIfNeeded(proxy: ScrollViewProxy) {
-		guard let chapterId = viewModel.currentChapter?.id,
-		      restoredScrollChapterId != chapterId,
+		let token = viewModel.webtoonScrollRestoreToken
+		guard restoredScrollToken != token,
 		      viewModel.pages.indices.contains(viewModel.currentPageIndex) else {
 			return
 		}
-		restoredScrollChapterId = chapterId
+		restoredScrollToken = token
 		let targetId = viewModel.pages[viewModel.currentPageIndex].id
 		DispatchQueue.main.async {
 			proxy.scrollTo(targetId, anchor: .top)
@@ -513,7 +554,7 @@ private final class WebtoonScrollViewRef {
 	}
 
 	func scrollAutoStep(points: CGFloat) {
-		guard let scrollView else { return }
+		guard let scrollView, !scrollView.isDragging, !scrollView.isTracking else { return }
 		let minY = -scrollView.adjustedContentInset.top
 		let maxY = max(minY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
 		let nextY = min(max(scrollView.contentOffset.y + points, minY), maxY)
@@ -523,117 +564,129 @@ private final class WebtoonScrollViewRef {
 
 private struct WebtoonScrollViewBridge: UIViewRepresentable {
 	let ref: WebtoonScrollViewRef
+	let isEnabled: Bool
+	let onSingleTapAtNormalizedX: (CGFloat) -> Void
+	let onDoubleTap: () -> Void
 
-	func makeUIView(context: Context) -> UIView {
-		let view = UIView(frame: .zero)
+	func makeCoordinator() -> Coordinator {
+		Coordinator(
+			ref: ref,
+			onSingleTapAtNormalizedX: onSingleTapAtNormalizedX,
+			onDoubleTap: onDoubleTap
+		)
+	}
+
+	func makeUIView(context: Context) -> ScrollViewFinderUIView {
+		let view = ScrollViewFinderUIView(frame: .zero)
 		view.isUserInteractionEnabled = false
 		view.backgroundColor = .clear
-		DispatchQueue.main.async {
-			attachScrollView(from: view)
+		view.onAttach = { [weak coordinator = context.coordinator] scrollView in
+			coordinator?.attach(to: scrollView)
 		}
 		return view
 	}
 
-	func updateUIView(_ uiView: UIView, context: Context) {
-		DispatchQueue.main.async {
-			attachScrollView(from: uiView)
+	func updateUIView(_ uiView: ScrollViewFinderUIView, context: Context) {
+		context.coordinator.isEnabled = isEnabled
+		context.coordinator.onSingleTapAtNormalizedX = onSingleTapAtNormalizedX
+		context.coordinator.onDoubleTap = onDoubleTap
+		uiView.onAttach = { [weak coordinator = context.coordinator] scrollView in
+			coordinator?.attach(to: scrollView)
 		}
+		uiView.tryAttach()
 	}
 
-	private func attachScrollView(from view: UIView) {
-		var current: UIView? = view.superview
-		while let candidate = current {
-			if let scrollView = candidate as? UIScrollView {
-				ref.scrollView = scrollView
-				return
+	@MainActor
+	final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+		let ref: WebtoonScrollViewRef
+		var isEnabled: Bool = true
+		var onSingleTapAtNormalizedX: (CGFloat) -> Void
+		var onDoubleTap: () -> Void
+		private weak var attachedScrollView: UIScrollView?
+		private var singleTap: UITapGestureRecognizer?
+		private var doubleTap: UITapGestureRecognizer?
+
+		init(
+			ref: WebtoonScrollViewRef,
+			onSingleTapAtNormalizedX: @escaping (CGFloat) -> Void,
+			onDoubleTap: @escaping () -> Void
+		) {
+			self.ref = ref
+			self.onSingleTapAtNormalizedX = onSingleTapAtNormalizedX
+			self.onDoubleTap = onDoubleTap
+		}
+
+		func attach(to scrollView: UIScrollView) {
+			ref.scrollView = scrollView
+			guard attachedScrollView !== scrollView else { return }
+			attachedScrollView = scrollView
+
+			let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap))
+			doubleTap.numberOfTapsRequired = 2
+			doubleTap.cancelsTouchesInView = false
+			doubleTap.delegate = self
+
+			let singleTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap(_:)))
+			singleTap.numberOfTapsRequired = 1
+			singleTap.cancelsTouchesInView = false
+			singleTap.delegate = self
+			singleTap.require(toFail: doubleTap)
+
+			scrollView.addGestureRecognizer(doubleTap)
+			scrollView.addGestureRecognizer(singleTap)
+			self.doubleTap = doubleTap
+			self.singleTap = singleTap
+		}
+
+		@objc private func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
+			guard isEnabled, let scrollView = attachedScrollView else { return }
+			let loc = recognizer.location(in: scrollView)
+			let width = scrollView.bounds.width
+			let normalizedX = width > 0 ? min(max(0, loc.x / width), 1) : 0.5
+			onSingleTapAtNormalizedX(normalizedX)
+		}
+
+		@objc private func handleDoubleTap() {
+			guard isEnabled else { return }
+			onDoubleTap()
+		}
+
+		func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+			if !isEnabled { return false }
+			// Avoid intercepting taps on UIControl buttons (e.g. Retry, Continue Chapter)
+			var view = touch.view
+			while let current = view {
+				if current is UIControl { return false }
+				view = current.superview
 			}
-			current = candidate.superview
+			return true
+		}
+
+		func gestureRecognizer(
+			_ gestureRecognizer: UIGestureRecognizer,
+			shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+		) -> Bool {
+			true
 		}
 	}
 }
 
-private struct TapZoneGuideOverlay: View {
-	let mode: ReaderMode
-	let edgeWidth: CGFloat
+private final class ScrollViewFinderUIView: UIView {
+	var onAttach: ((UIScrollView) -> Void)?
 
-	var body: some View {
-		let clampedEdge = min(0.4, max(0.1, edgeWidth))
-		GeometryReader { geo in
-			let sideWidth = geo.size.width * clampedEdge
-			let centerWidth = max(0, geo.size.width - sideWidth * 2)
-			HStack(spacing: 0) {
-				zoneBlock(
-					width: sideWidth,
-					icon: leftIcon,
-					label: leftLabel,
-					tint: .blue
-				)
-				zoneBlock(
-					width: centerWidth,
-					icon: "slider.horizontal.3",
-					label: "Controls",
-					tint: .gray
-				)
-				zoneBlock(
-					width: sideWidth,
-					icon: rightIcon,
-					label: rightLabel,
-					tint: .green
-				)
+	override func didMoveToWindow() {
+		super.didMoveToWindow()
+		tryAttach()
+	}
+
+	func tryAttach() {
+		var current: UIView? = superview
+		while let candidate = current {
+			if let scrollView = candidate as? UIScrollView {
+				onAttach?(scrollView)
+				return
 			}
+			current = candidate.superview
 		}
-		.ignoresSafeArea()
-	}
-
-	private var leftIcon: String {
-		switch mode {
-		case .webtoon: return "chevron.up"
-		case .reversed: return "chevron.right"
-		case .standard, .vertical: return "chevron.left"
-		}
-	}
-
-	private var rightIcon: String {
-		switch mode {
-		case .webtoon: return "chevron.down"
-		case .reversed: return "chevron.left"
-		case .standard, .vertical: return "chevron.right"
-		}
-	}
-
-	private var leftLabel: String {
-		switch mode {
-		case .webtoon: return "Scroll Up"
-		case .reversed: return "Next"
-		case .standard, .vertical: return "Prev"
-		}
-	}
-
-	private var rightLabel: String {
-		switch mode {
-		case .webtoon: return "Scroll Down"
-		case .reversed: return "Prev"
-		case .standard, .vertical: return "Next"
-		}
-	}
-
-	private func zoneBlock(width: CGFloat, icon: String, label: String, tint: Color) -> some View {
-		ZStack {
-			tint.opacity(0.12)
-			Rectangle()
-				.strokeBorder(tint.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
-			VStack(spacing: 6) {
-				Image(systemName: icon)
-					.font(.system(size: 18, weight: .semibold))
-				Text(label)
-					.font(AppTypography.micro)
-			}
-			.foregroundStyle(.white)
-			.padding(.horizontal, 8)
-			.padding(.vertical, 6)
-			.background(Color.black.opacity(0.55))
-			.clipShape(RoundedRectangle(cornerRadius: 6))
-		}
-		.frame(width: width)
 	}
 }

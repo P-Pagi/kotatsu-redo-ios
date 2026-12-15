@@ -153,6 +153,7 @@ public struct ReaderProgressSlider: View {
 
 	@State private var sliderValue: Double = 0
 	@State private var isDragging = false
+	@State private var lastDispatchedPage: Int = -1
 
 	public init(
 		currentPage: Int,
@@ -192,17 +193,26 @@ public struct ReaderProgressSlider: View {
 					Slider(
 						value: Binding(
 							get: { isDragging ? sliderValue : Double(currentPage) },
-							set: { sliderValue = $0 }
+							set: { newValue in
+								sliderValue = newValue
+								let target = Int(newValue.rounded())
+								if isDragging, target != lastDispatchedPage {
+									lastDispatchedPage = target
+									onSelectPage(target)
+								}
+							}
 						),
 						in: 0...Double(max(1, totalPages - 1)),
-						step: 1,
 						onEditingChanged: { editing in
 							if editing {
 								sliderValue = Double(currentPage)
+								lastDispatchedPage = currentPage
 							}
 							isDragging = editing
 							if !editing {
-								onSelectPage(Int(sliderValue.rounded()))
+								let target = Int(sliderValue.rounded())
+								lastDispatchedPage = target
+								onSelectPage(target)
 							}
 						}
 					)

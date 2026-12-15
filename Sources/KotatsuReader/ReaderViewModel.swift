@@ -6,6 +6,17 @@ import KotatsuDatabase
 import KotatsuParsers
 import KotatsuStorage
 
+public struct WebtoonChapterSection: Identifiable, Sendable {
+	public var id: Int64 { chapter.id }
+	public let chapter: MangaChapter
+	public let pages: [ReaderPageItem]
+
+	public init(chapter: MangaChapter, pages: [ReaderPageItem]) {
+		self.chapter = chapter
+		self.pages = pages
+	}
+}
+
 @Observable
 @MainActor
 public final class ReaderViewModel {
@@ -14,6 +25,7 @@ public final class ReaderViewModel {
 	public var chapters: [MangaChapter] = []
 	public var currentChapter: MangaChapter?
 	public var pages: [ReaderPageItem] = []
+	public var webtoonChapters: [WebtoonChapterSection] = []
 	public var spreads: [ReaderSpreadItem] = []
 	public var currentPageIndex: Int = 0
 	public var currentSpreadIndex: Int = 0
@@ -24,8 +36,10 @@ public final class ReaderViewModel {
 	public var isLandscape: Bool = false
 	public var zoomCommand: ZoomCommand?
 	public var pageJumpRequest: (index: Int, token: UUID)?
+	public var webtoonScrollRestoreToken: UUID = UUID()
 
 	public var isLoading: Bool = true
+	public var isLoadingNextChapter: Bool = false
 	public var isToolbarVisible: Bool = false
 	public var errorMessage: String?
 
@@ -197,9 +211,11 @@ public final class ReaderViewModel {
 
 		currentChapter = chapter
 		pages = []
+		webtoonChapters = []
 		spreads = []
 		pageAspectRatios = [:]
 		isLoading = true
+		isLoadingNextChapter = false
 		errorMessage = nil
 
 		loadChapterTask = Task {
@@ -208,8 +224,10 @@ public final class ReaderViewModel {
 				if Task.isCancelled { return }
 
 				self.pages = loadedPages
+				self.webtoonChapters = [WebtoonChapterSection(chapter: chapter, pages: loadedPages)]
 				let clampedIndex = min(max(0, initialPageIndex), max(0, loadedPages.count - 1))
 				self.currentPageIndex = clampedIndex
+				self.webtoonScrollRestoreToken = UUID()
 
 				if mangaOverrides?.readerMode == nil {
 					let detectedMode = await DetectReaderModeUseCase.resolveMode(
@@ -296,6 +314,80 @@ public final class ReaderViewModel {
 				in: pages,
 				preloadCount: settingsSnapshot.preloadCount
 			)
+		}
+	}
+
+	public var hasMoreWebtoonChapters: Bool {
+		guard let lastChapter = webtoonChapters.last?.chapter ?? currentChapter,
+		      let idx = chapters.firstIndex(where: { $0.id == lastChapter.id }) else {
+			return false
+		}
+		return idx + 1 < chapters.count
+	}
+
+	public var nextWebtoonChapterLabel: String? {
+		guard let lastChapter = webtoonChapters.last?.chapter ?? currentChapter,
+		      let idx = chapters.firstIndex(where: { $0.id == lastChapter.id }),
+		      idx + 1 < chapters.count else {
+			return nil
+		}
+		return chapters[idx + 1].shortDisplayTitle
+	}
+
+	public func onWebtoonPageAppeared(_ item: ReaderPageItem) {
+		guard !eraseMaskManager.isScribbleMode else { return }
+
+		if item.chapterId != currentChapter?.id,
+		   let section = webtoonChapters.first(where: { $0.chapter.id == item.chapterId }) {
+			if let previous = currentChapter {
+				Task { await offlineStore?.endReading(chapterId: previous.id) }
+			}
+			currentChapter = section.chapter
+			pages = section.pages
+			currentPageIndex = min(max(0, item.index), max(0, section.pages.count - 1))
+			Task {
+				await offlineStore?.beginReading(chapterId: section.chapter.id)
+				await eraseMaskManager.loadMasks(mangaId: mangaId, chapterId: section.chapter.id)
+				await saveProgressImmediately()
+			}
+		} else {
+			onPageChanged(to: item.index)
+		}
+
+		// Prefetch & seamlessly append the next chapter when nearing the end of the last loaded chapter
+		if autoNextChapter,
+		   let lastSection = webtoonChapters.last,
+		   item.chapterId == lastSection.chapter.id,
+		   item.index >= max(0, lastSection.pages.count - 3) {
+			Task { await appendNextChapterIfNeeded() }
+		}
+	}
+
+	public func appendNextChapterIfNeeded() async {
+		guard !isLoading, !isLoadingNextChapter, settingsSnapshot.mode == .webtoon else { return }
+		guard let lastChapter = webtoonChapters.last?.chapter ?? currentChapter,
+		      let lastIdx = chapters.firstIndex(where: { $0.id == lastChapter.id }),
+		      lastIdx + 1 < chapters.count else {
+			return
+		}
+		let nextChapter = chapters[lastIdx + 1]
+		guard !webtoonChapters.contains(where: { $0.chapter.id == nextChapter.id }) else { return }
+
+		isLoadingNextChapter = true
+		defer { isLoadingNextChapter = false }
+
+		do {
+			let nextPages = try await fetchPagesWithRecovery(for: nextChapter)
+			guard !Task.isCancelled, !nextPages.isEmpty else { return }
+			guard !webtoonChapters.contains(where: { $0.chapter.id == nextChapter.id }) else { return }
+			webtoonChapters.append(WebtoonChapterSection(chapter: nextChapter, pages: nextPages))
+			await preloader.schedulePreload(
+				around: 0,
+				in: nextPages,
+				preloadCount: settingsSnapshot.preloadCount
+			)
+		} catch {
+			// Non-fatal: user can tap retry/continue if network drops
 		}
 	}
 
