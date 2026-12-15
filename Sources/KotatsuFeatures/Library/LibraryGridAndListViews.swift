@@ -78,8 +78,9 @@ public struct LibraryGridView: View {
 							Text(entry.manga.title)
 								.font(AppTypography.caption)
 								.foregroundStyle(AppTheme.textPrimary)
-								.lineLimit(2)
+								.lineLimit(2, reservesSpace: true)
 								.multilineTextAlignment(.leading)
+								.frame(maxWidth: .infinity, alignment: .topLeading)
 
 							if entry.readingPercent > 0 {
 								ProgressView(value: Double(entry.readingPercent))

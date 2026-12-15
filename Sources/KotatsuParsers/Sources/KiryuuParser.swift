@@ -76,49 +76,167 @@ public final class KiryuuParser: MangaParserProtocol, Sendable {
 		let doc = try HTMLDocument.parse(html: html, baseURL: base)
 
 		let cards = try doc.select("div.listupd div.bs div.bsx")
-		var results: [Manga] = []
-		var seen = Set<String>()
+		var results = try parseCards(cards, base: base)
 
-		for card in cards {
-			guard let link = try card.selectFirst("a") else { continue }
-			let rawHref = link.attr("href").trimmingCharacters(in: .whitespacesAndNewlines)
-			guard !rawHref.isEmpty else { continue }
-			let fullUrl = URLResolver.resolve(rawHref, against: base)
-			guard seen.insert(fullUrl).inserted else { continue }
+		if results.isEmpty {
+			let altCards = try doc.select("div.grid > div:has(a[href*=\"/manga/\"]), article:has(a[href*=\"/manga/\"])")
+			results = try parseCards(altCards, base: base)
+		}
 
-			let titleAttr = link.attr("title").trimmingCharacters(in: .whitespacesAndNewlines)
-			let titleEl = try card.selectFirst("div.tt")
-			let title = !titleAttr.isEmpty
-				? titleAttr
-				: (titleEl?.text().trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
-			guard !title.isEmpty else { continue }
+		if results.isEmpty {
+			let imageLinks = try doc.select("a[href*=\"/manga/\"]:has(img)")
+			results = try parseImageLinkCards(imageLinks, base: base)
+		}
 
-			let imgEl = try card.selectFirst("img")
-			let rawCover = imgEl?.attr("data-src").isEmpty == false ? imgEl?.attr("data-src") : imgEl?.attr("src")
-			let coverUrl = rawCover.map { URLResolver.resolve($0, against: base) }
-
-			results.append(
-				Manga(
-					id: StableIDGenerator.generate(sourceName: source.name, urlOrKey: fullUrl),
-					title: title,
-					altTitles: [],
-					url: fullUrl,
-					publicUrl: fullUrl,
-					rating: -1,
-					contentRating: nil,
-					coverUrl: coverUrl,
-					largeCoverUrl: coverUrl,
-					tags: [],
-					state: nil,
-					authors: [],
-					description: nil,
-					chapters: nil,
-					sourceName: source.name
-				)
+		if results.isEmpty {
+			results = try await fetchWordPressRESTList(
+				base: base,
+				domain: domain,
+				page: page,
+				query: filter?.query
 			)
 		}
 
 		return results
+	}
+
+	private func parseCards(_ cards: [HTMLElement], base: String) throws -> [Manga] {
+		var results: [Manga] = []
+		var seen = Set<String>()
+
+		for card in cards {
+			guard let link = try card.selectFirst("a[href*=\"/manga/\"]") ?? card.selectFirst("a") else { continue }
+			let rawHref = link.attr("href").trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !rawHref.isEmpty,
+			      !rawHref.hasSuffix("/manga/"),
+			      !rawHref.contains("/chapter") else { continue }
+			let fullUrl = URLResolver.resolve(rawHref, against: base)
+			guard seen.insert(fullUrl).inserted else { continue }
+
+			let imgEl = try card.selectFirst("img")
+			let titleAttr = link.attr("title").trimmingCharacters(in: .whitespacesAndNewlines)
+			let titleEl = try card.selectFirst("div.tt, h2, h3, h4, span.font-semibold, div.font-semibold")
+			let imgAlt = imgEl?.attr("alt").trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+			let title = !titleAttr.isEmpty
+				? titleAttr
+				: (!(titleEl?.text().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+					? titleEl!.text().trimmingCharacters(in: .whitespacesAndNewlines)
+					: imgAlt)
+			guard !title.isEmpty else { continue }
+
+			let rawCover = firstNonEmpty(
+				imgEl?.attr("data-src"),
+				imgEl?.attr("data-lazy-src"),
+				imgEl?.attr("src")
+			)
+			let coverUrl = rawCover.map { URLResolver.resolve($0, against: base) }
+
+			results.append(makeManga(fullUrl: fullUrl, title: title, coverUrl: coverUrl))
+		}
+		return results
+	}
+
+	private func parseImageLinkCards(_ links: [HTMLElement], base: String) throws -> [Manga] {
+		var results: [Manga] = []
+		var seen = Set<String>()
+
+		for link in links {
+			let rawHref = link.attr("href").trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !rawHref.isEmpty,
+			      !rawHref.hasSuffix("/manga/"),
+			      !rawHref.contains("/chapter") else { continue }
+			let fullUrl = URLResolver.resolve(rawHref, against: base)
+			guard seen.insert(fullUrl).inserted else { continue }
+
+			let imgEl = try link.selectFirst("img")
+			let titleAttr = link.attr("title").trimmingCharacters(in: .whitespacesAndNewlines)
+			let imgAlt = imgEl?.attr("alt").trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+			let linkText = link.text().trimmingCharacters(in: .whitespacesAndNewlines)
+			let title = !titleAttr.isEmpty ? titleAttr : (!imgAlt.isEmpty ? imgAlt : linkText)
+			guard !title.isEmpty else { continue }
+
+			let rawCover = firstNonEmpty(
+				imgEl?.attr("data-src"),
+				imgEl?.attr("data-lazy-src"),
+				imgEl?.attr("src")
+			)
+			let coverUrl = rawCover.map { URLResolver.resolve($0, against: base) }
+			results.append(makeManga(fullUrl: fullUrl, title: title, coverUrl: coverUrl))
+		}
+		return results
+	}
+
+	private func fetchWordPressRESTList(
+		base: String,
+		domain: String,
+		page: Int,
+		query: String?
+	) async throws -> [Manga] {
+		var items: [URLQueryItem] = [
+			URLQueryItem(name: "per_page", value: "24"),
+			URLQueryItem(name: "page", value: "\(page)"),
+			URLQueryItem(name: "_embed", value: "1"),
+		]
+		if let q = query?.trimmingCharacters(in: .whitespacesAndNewlines), !q.isEmpty {
+			items.append(URLQueryItem(name: "search", value: q))
+		}
+		guard var comps = URLComponents(string: "\(base)/wp-json/wp/v2/manga") else { return [] }
+		comps.queryItems = items
+		guard let url = comps.url else { return [] }
+
+		let response = try await loaderContext.httpGet(url: url, headers: headers(domain: domain), sourceName: source.name)
+		guard let array = try? JSONSerialization.jsonObject(with: response.data) as? [[String: Any]] else {
+			return []
+		}
+
+		return array.compactMap { obj -> Manga? in
+			guard let link = obj["link"] as? String, !link.isEmpty,
+			      let titleDict = obj["title"] as? [String: Any],
+			      let rawTitle = titleDict["rendered"] as? String else { return nil }
+			let title = rawTitle
+				.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+				.trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !title.isEmpty else { return nil }
+
+			var coverUrl: String?
+			if let embedded = obj["_embedded"] as? [String: Any],
+			   let media = embedded["wp:featuredmedia"] as? [[String: Any]],
+			   let firstMedia = media.first,
+			   let sourceUrl = firstMedia["source_url"] as? String,
+			   !sourceUrl.isEmpty {
+				coverUrl = sourceUrl
+			}
+			return makeManga(fullUrl: link, title: title, coverUrl: coverUrl)
+		}
+	}
+
+	private func firstNonEmpty(_ values: String?...) -> String? {
+		for val in values {
+			if let trimmed = val?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+				return trimmed
+			}
+		}
+		return nil
+	}
+
+	private func makeManga(fullUrl: String, title: String, coverUrl: String?) -> Manga {
+		Manga(
+			id: StableIDGenerator.generate(sourceName: source.name, urlOrKey: fullUrl),
+			title: title,
+			altTitles: [],
+			url: fullUrl,
+			publicUrl: fullUrl,
+			rating: -1,
+			contentRating: nil,
+			coverUrl: coverUrl,
+			largeCoverUrl: coverUrl,
+			tags: [],
+			state: nil,
+			authors: [],
+			description: nil,
+			chapters: nil,
+			sourceName: source.name
+		)
 	}
 
 	public func getDetails(manga: Manga) async throws -> Manga {

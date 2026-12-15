@@ -24,31 +24,33 @@ public struct MangaCoverImageView: View {
 	}
 
 	public var body: some View {
-		ZStack {
-			if let loadedImage {
-				Image(uiImage: loadedImage)
-					.resizable()
-					.scaledToFill()
-			} else if didFail {
-				ZStack {
-					AppTheme.surfaceElevated
-					Image(systemName: "photo")
-						.font(.system(size: 18, weight: .light))
-						.foregroundStyle(AppTheme.textTertiary)
+		Color.clear
+			.aspectRatio(aspectRatio, contentMode: .fit)
+			.overlay {
+				if let loadedImage {
+					Image(uiImage: loadedImage)
+						.resizable()
+						.scaledToFill()
+				} else if didFail {
+					ZStack {
+						AppTheme.surfaceElevated
+						Image(systemName: "photo")
+							.font(.system(size: 18, weight: .light))
+							.foregroundStyle(AppTheme.textTertiary)
+					}
+				} else {
+					MangaPlaceholder(aspectRatio: aspectRatio)
 				}
-			} else {
-				MangaPlaceholder(aspectRatio: aspectRatio)
 			}
-		}
-		.aspectRatio(aspectRatio, contentMode: .fit)
-		.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall))
-		.overlay(
-			RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall)
-				.stroke(AppTheme.separator, lineWidth: 0.5)
-		)
-		.task(id: urlString) {
-			await load()
-		}
+			.clipped()
+			.clipShape(RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall))
+			.overlay(
+				RoundedRectangle(cornerRadius: AppSpacing.cornerRadiusSmall)
+					.stroke(AppTheme.separator, lineWidth: 0.5)
+			)
+			.task(id: urlString) {
+				await load()
+			}
 	}
 
 	@MainActor

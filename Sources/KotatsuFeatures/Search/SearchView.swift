@@ -165,9 +165,9 @@ public struct SearchView: View {
 										Text(manga.title)
 											.font(AppTypography.caption)
 											.foregroundStyle(AppTheme.textPrimary)
-											.lineLimit(2)
+											.lineLimit(2, reservesSpace: true)
 											.multilineTextAlignment(.leading)
-											.frame(width: 105, alignment: .leading)
+											.frame(width: 105, alignment: .topLeading)
 									}
 								}
 								.buttonStyle(.plain)
