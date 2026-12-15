@@ -110,6 +110,7 @@ jobs:
             -scheme Kotatsu-Package \
             -destination "$SIM_DEST" \
             -only-testing:KotatsuParsersTests/ShinigamiParserTests/testOptionalLiveShinigamiSearchAndDetails \
+            -only-testing:KotatsuParsersTests/KiryuuParserTests/testOptionalLiveKiryuuListDetailsAndPages \
             test 2>&1 | tee build_logs/live_shinigami_test.log
 
       - name: Generate Xcode Project (XcodeGen)
